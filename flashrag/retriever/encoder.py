@@ -38,7 +38,7 @@ class Encoder:
 
     @torch.inference_mode()
     def single_batch_encode(self, query_list: Union[List[str], str], is_query=True) -> np.ndarray:
-        query_list = parse_query(self.model_name, query_list, self.instruction, is_query)
+        query_list = parse_query(self.model_name, query_list, self.instruction, is_query, self.model_path)
 
         inputs = self.tokenizer(
             query_list, max_length=self.max_length, padding=True, truncation=True, return_tensors="pt"
@@ -116,7 +116,7 @@ class STEncoder:
 
     @torch.inference_mode()
     def encode(self, query_list: Union[List[str], str], batch_size=64, is_query=True) -> np.ndarray:
-        query_list = parse_query(self.model_name, query_list, self.instruction, is_query)
+        query_list = parse_query(self.model_name, query_list, self.instruction, is_query, self.model_path)
         query_emb = self.model.encode(
             query_list,
             batch_size=batch_size,
@@ -130,7 +130,7 @@ class STEncoder:
 
     @torch.inference_mode()
     def multi_gpu_encode(self, query_list: Union[List[str], str], batch_size=None, is_query=True) -> np.ndarray:
-        query_list = parse_query(self.model_name, query_list, self.instruction, is_query)
+        query_list = parse_query(self.model_name, query_list, self.instruction, is_query, self.model_path)
         pool = self.model.start_multi_process_pool()
         query_emb = self.model.encode_multi_process(
             query_list,
