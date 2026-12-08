@@ -82,17 +82,37 @@ def pooling(pooler_output, last_hidden_state, attention_mask=None, pooling_metho
         raise NotImplementedError("Pooling method not implemented!")
 
 
-def set_default_instruction(model_name, is_query=True, is_zh=False):
+# The retrieval task that instruction-tuned embedding models use in their model cards.
+RETRIEVAL_TASK = "Given a web search query, retrieve relevant passages that answer the query"
+
+# BGE models that do not take the BGE v1/v1.5 query instruction. BGE-M3 "no longer
+# requires adding instructions to the queries"; the others use their own formats.
+BGE_WITHOUT_QUERY_INSTRUCTION = ("bge-m3", "bge-multilingual", "bge-en-icl", "bge-vl")
+
+
+def set_default_instruction(model_name, is_query=True, is_zh=False, model_path=None):
+    # `retrieval_method` may be a short alias such as "bge" while the path names the
+    # actual checkpoint, so both are checked.
+    name = " ".join(part for part in (model_name, model_path) if part).lower()
+
+    # Instruction-tuned models put a task instruction on the query side only.
+    # https://huggingface.co/Qwen/Qwen3-Embedding-0.6B
+    if "qwen3-embedding" in name:
+        return f"Instruct: {RETRIEVAL_TASK}\nQuery:" if is_query else ""
+    # https://huggingface.co/Alibaba-NLP/gte-Qwen2-7B-instruct
+    if "gte-qwen2" in name and "instruct" in name:
+        return f"Instruct: {RETRIEVAL_TASK}\nQuery: " if is_query else ""
+
     instruction = ""
-    if "e5" in model_name.lower():
+    if "e5" in name:
         if is_query:
             instruction = "query: "
         else:
             instruction = "passage: "
 
-    if "bge" in model_name.lower():
+    if "bge" in name and not any(model in name for model in BGE_WITHOUT_QUERY_INSTRUCTION):
         if is_query:
-            if "zh" in model_name.lower() or is_zh:
+            if "zh" in name or is_zh:
                 instruction = "为这个句子生成表示以用于检索相关文章："
             else:
                 instruction = "Represent this sentence for searching relevant passages: "
@@ -100,7 +120,7 @@ def set_default_instruction(model_name, is_query=True, is_zh=False):
     return instruction
 
 
-def parse_query(model_name, query_list, instruction=None, is_query=True):
+def parse_query(model_name, query_list, instruction=None, is_query=True, model_path=None):
     """
     processing query for different encoders
     """
@@ -112,7 +132,9 @@ def parse_query(model_name, query_list, instruction=None, is_query=True):
     if instruction is not None:
         instruction = instruction.strip() + " "
     else:
-        instruction = set_default_instruction(model_name, is_query=is_query, is_zh=judge_zh(query_list[0]))
+        instruction = set_default_instruction(
+            model_name, is_query=is_query, is_zh=judge_zh(query_list[0]), model_path=model_path
+        )
     
     if not _has_printed_instruction:
         if instruction == "":
