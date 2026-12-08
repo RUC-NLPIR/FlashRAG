@@ -11,7 +11,7 @@ from tqdm import tqdm
 import faiss
 import copy
 import numpy as np
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from flashrag.utils import get_reranker, get_device
 from flashrag.retriever.utils import load_corpus, load_docs, convert_numpy, judge_image, judge_zh
 from flashrag.retriever.encoder import Encoder, STEncoder, ClipEncoder
@@ -680,14 +680,16 @@ class MultiRetrieverRouter:
             future_to_retriever = {
                 executor.submit(process_retriever, retriever): retriever for retriever in retriever_list
             }
-            for future in as_completed(future_to_retriever):
+            # Collect results in retriever_list order. reorder() and the
+            # concat/rrf merges expect it, and completion order varies by run.
+            for future, retriever in future_to_retriever.items():
                 try:
                     result, score = future.result()
                     result_list.extend(result)
                     if score is not None:
                         score_list.extend(score)
                 except Exception as e:
-                    print(f"Error processing retriever {future_to_retriever[future]}: {e}")
+                    print(f"Error processing retriever {retriever}: {e}")
         result_list, score_list = self.reorder(result_list, score_list, retriever_list)
         result_list, score_list = self.post_process_result(query, result_list, score_list, num)
         if return_score:
