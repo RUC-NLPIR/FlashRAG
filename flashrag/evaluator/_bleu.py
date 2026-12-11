@@ -146,6 +146,19 @@ def _get_ngrams(segment, max_order):
     return ngram_counts
 
 
+def _closest_ref_length(references, translation_length):
+    """Returns the length of the reference closest to the translation length.
+
+    This is the reference length *r* of the brevity penalty in Papineni et al.
+    2002, as implemented by sacrebleu and nltk. Ties go to the shorter
+    reference.
+    """
+    return min(
+        (len(reference) for reference in references),
+        key=lambda ref_len: (abs(ref_len - translation_length), ref_len),
+    )
+
+
 def compute_bleu(reference_corpus, translation_corpus, max_order=4, smooth=False):
     """Computes BLEU score of translated segments against one or more references.
 
@@ -166,7 +179,7 @@ def compute_bleu(reference_corpus, translation_corpus, max_order=4, smooth=False
     reference_length = 0
     translation_length = 0
     for references, translation in zip(reference_corpus, translation_corpus):
-        reference_length += min(len(r) for r in references)
+        reference_length += _closest_ref_length(references, len(translation))
         translation_length += len(translation)
 
         merged_ref_ngram_counts = collections.Counter()
