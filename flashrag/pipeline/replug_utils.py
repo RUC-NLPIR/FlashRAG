@@ -210,16 +210,16 @@ class REPLUGLogitsProcessor(LogitsProcessor):
 
     def __init__(self, doc_scores: torch.FloatTensor):
         self.num_docs = doc_scores.shape[0]
-        # normalize
-        doc_scores /= doc_scores.sum()
-        self.doc_scores = torch.unsqueeze(doc_scores, 1)  # k*1
+        # REPLUG (Shi et al., 2023, Sec. 3.2): lambda(d, x) = softmax_d s(d, x)
+        self.log_doc_weights = torch.log_softmax(doc_scores.float(), dim=0).unsqueeze(1)  # k*1
 
     def __call__(self, input_ids, scores):
-        # doc_score: k*1, scores: k*vocab_size
-        replug_scores = self.doc_scores * scores
-        replug_scores = replug_scores.sum(dim=0)  # 1*vocab_size
+        # p(y | x, D') = sum_d lambda(d, x) * p(y | d o x): mix probabilities, not logits.
+        # Return log p(y | x, D') so that the downstream softmax recovers the mixture exactly.
+        log_probs = torch.log_softmax(scores.float(), dim=-1)  # k*vocab_size
+        replug_scores = torch.logsumexp(self.log_doc_weights.to(log_probs.device) + log_probs, dim=0)
         replug_scores = torch.tile(replug_scores, (self.num_docs, 1))  # k*vocab_size
-        return replug_scores
+        return replug_scores.to(scores.dtype)
 
 
 def load_replug_model(name_or_path):
