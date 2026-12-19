@@ -49,6 +49,28 @@ class TestRougeMetrics(unittest.TestCase):
         self.assertAlmostEqual(sample_scores[0], 1.0, places=5)
         self.assertAlmostEqual(result["rouge-1"], 1.0, places=5)
 
+    def test_period_only_prediction_scores_zero(self):
+        data = build_data(
+            ["the capital is paris.", "...", " . . "],
+            [["the capital is paris."], ["rome"], [" . . "]],
+        )
+
+        for metric_class in (Rouge_1, Rouge_2, Rouge_L):
+            with self.subTest(metric=metric_class.metric_name):
+                metric = metric_class({"dataset_name": "nq"})
+                result, scores = metric.calculate_metric(data)
+                self.assertAlmostEqual(scores[0], 1.0, places=5)
+                self.assertEqual(scores[1:], [0.0, 0.0])
+                self.assertAlmostEqual(result[metric.metric_name], 1 / 3, places=5)
+
+    def test_period_only_reference_does_not_hide_other_answers(self):
+        data = build_data(["new york"], [[".", "new york"]])
+
+        for metric_class in (Rouge_1, Rouge_2, Rouge_L):
+            with self.subTest(metric=metric_class.metric_name):
+                _, scores = metric_class({"dataset_name": "nq"}).calculate_metric(data)
+                self.assertAlmostEqual(scores[0], 1.0, places=5)
+
     def test_zh_empty_prediction_scores_zero(self):
         data = build_data(["北京是中国的首都", ""], [["北京是中国的首都"], ["上海"]])
 
