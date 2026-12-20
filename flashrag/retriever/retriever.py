@@ -708,12 +708,13 @@ class MultiRetrieverRouter:
 
         """
 
+        # a flat list of docs from a single query: retrievers may return different numbers of docs
+        if isinstance(result_list[0], dict):
+            return result_list, score_list
+
         retriever_num = len(retriever_list)
         query_num = len(result_list) // retriever_num
         assert query_num * retriever_num == len(result_list)
-
-        if isinstance(result_list[0], dict):
-            return result_list, score_list
 
         final_result = []
         final_score = []
@@ -776,7 +777,8 @@ class MultiRetrieverRouter:
                 result_list, score_list = self.rrf_merge(result_list, num, k=60)
             return result_list, score_list
         elif self.merge_method == "rerank":
-            if isinstance(result_list[0], dict):
+            is_single_query = isinstance(result_list[0], dict)
+            if is_single_query:
                 query, result_list, score_list = [query], [result_list], [score_list]
             # parse the result of multimodal corpus
             for item_result in result_list:
@@ -785,7 +787,7 @@ class MultiRetrieverRouter:
                         item["contents"] = item["text"]
             # rerank all docs
             result_list, score_list = self.reranker.rerank(query, result_list, topk=num)
-            if isinstance(query, str):
+            if is_single_query:
                 result_list, score_list = result_list[0], score_list[0]
             return result_list, score_list
         else:
