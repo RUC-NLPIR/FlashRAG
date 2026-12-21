@@ -1,3 +1,4 @@
+import math
 import unittest
 from types import SimpleNamespace
 
@@ -44,6 +45,55 @@ class TestLLMJudge(unittest.TestCase):
         self.assertEqual(len(judge.llm_pipeline.prompts), 3)
         self.assertIn("Question: q1", judge.llm_pipeline.prompts[1])
         self.assertIn("Answer: a1", judge.llm_pipeline.prompts[1])
+
+    def test_extract_judge_score_returns_nan_without_a_rating(self):
+        for reply in [
+            "I cannot rate this answer.",
+            "Feedback:::\nTotal rating: N/A",
+            "",
+        ]:
+            with self.subTest(reply=reply):
+                self.assertTrue(math.isnan(LLMJudge.extract_judge_score(reply)))
+
+    def test_extract_judge_score_returns_nan_outside_the_scale(self):
+        for reply in [
+            "Total rating: 85",
+            "Total rating: 12/10",
+            "Total rating: -3",
+        ]:
+            with self.subTest(reply=reply):
+                self.assertTrue(math.isnan(LLMJudge.extract_judge_score(reply)))
+
+    def test_extract_judge_score_keeps_scale_endpoints(self):
+        self.assertEqual(LLMJudge.extract_judge_score("Total rating: 0"), 0.0)
+        self.assertEqual(LLMJudge.extract_judge_score("Total rating: 10"), 10.0)
+        self.assertEqual(LLMJudge.extract_judge_score("Total rating: 8/10"), 8.0)
+
+    def test_calculate_metric_leaves_judge_failures_out_of_the_mean(self):
+        judge = LLMJudge.__new__(LLMJudge)
+        judge.llm_pipeline = FakePipeline([8, "no idea", 85])
+        data = SimpleNamespace(
+            question=["q0", "q1", "q2"],
+            pred=["a0", "a1", "a2"],
+        )
+
+        with self.assertWarnsRegex(UserWarning, "2 of 3 judge replies"):
+            metric, sample_scores = judge.calculate_metric(data)
+
+        self.assertEqual(sample_scores[0], 0.8)
+        self.assertTrue(math.isnan(sample_scores[1]))
+        self.assertTrue(math.isnan(sample_scores[2]))
+        self.assertAlmostEqual(metric["llm_judge_score"], 0.8)
+
+    def test_calculate_metric_is_nan_when_every_reply_fails(self):
+        judge = LLMJudge.__new__(LLMJudge)
+        judge.llm_pipeline = FakePipeline(["N/A", "N/A"])
+        data = SimpleNamespace(question=["q0", "q1"], pred=["a0", "a1"])
+
+        with self.assertWarns(UserWarning):
+            metric, _ = judge.calculate_metric(data)
+
+        self.assertTrue(math.isnan(metric["llm_judge_score"]))
 
 
 if __name__ == "__main__":
