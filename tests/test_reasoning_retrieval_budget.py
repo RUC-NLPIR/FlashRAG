@@ -207,3 +207,39 @@ def test_multiple_queries_use_one_retrieval_round(setup_pipeline):
     assert dataset[0].retrieved_times == 1
     assert len(dataset[0].retrieval_results[0]["docs"]) == 2
     assert len(generator.prompts) == 2
+
+
+# SimpleDeepSearcher answers are written as \boxed{...}; models routinely put
+# braces inside, e.g. \boxed{\frac{1}{2}} for numeric answers.
+@pytest.mark.parametrize(
+    "boxed, expected",
+    [
+        (r"\boxed{\frac{1}{2}}", r"\frac{1}{2}"),
+        (r"\boxed{{Paris}}", "{Paris}"),
+        (r"scratch \boxed{Lyon}, final: \boxed{\frac{3}{4}}.", r"\frac{3}{4}"),
+    ],
+)
+def test_boxed_answer_keeps_nested_braces(boxed, expected):
+    config = {
+        "device": "cpu",
+        "dataset_name": "boxed-test",
+        "save_dir": ".",
+        "save_metric_score": False,
+        "save_intermediate_data": False,
+        "save_retrieval_cache": False,
+        "metrics": ["em"],
+    }
+    generator = ScriptedGenerator()
+    generator.responses = [[boxed]]
+    pipeline = SimpleDeepSearcherPipeline(
+        config,
+        prompt_template=PromptTemplate(),
+        generator=generator,
+        retriever=RecordingRetriever(),
+    )
+    dataset = Dataset(config, data=[{"question": "Q?", "golden_answers": ["x"]}])
+
+    result = pipeline.run(dataset)
+
+    assert result.pred == [expected]
+    assert result[0].finish_reason == "Finished"

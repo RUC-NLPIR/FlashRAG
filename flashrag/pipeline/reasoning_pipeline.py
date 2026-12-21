@@ -12,7 +12,7 @@ from flashrag.pipeline.ReaRAG_utils import AgentUtils
 from flashrag.dataset.utils import get_batch_dataset, merge_batch_dataset
 from flashrag.prompt import PromptTemplate
 from flashrag.prompt import get_generate_final_answer_message,get_generate_intermediate_answer_message,get_generate_subquery_message
-from flashrag.utils.utils import extract_between,extract_between_all
+from flashrag.utils.utils import extract_between,extract_between_all,extract_boxed
 
 
 class ReasoningPipeline(BasicPipeline):
@@ -231,7 +231,7 @@ class SimpleDeepSearcherPipeline(ReasoningPipeline):
             for item, step_output in zip(exist_items, step_outputs):
                 item.prompt = item.prompt + step_output.strip()
                 if "\\boxed" in step_output:
-                    item.pred = str(extract_between(step_output, "\\boxed{", "}"))
+                    item.pred = str(extract_boxed(step_output))
                     item.finish_flag = True
                     item.finish_reason = "Finished"
                 elif self.begin_of_query_token in step_output and step_output.endswith(self.end_of_query_token):
