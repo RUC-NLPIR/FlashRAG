@@ -196,7 +196,6 @@ class Sub_ExactMatch(BaseMetric):
                         score = 1.0
                         break
                     continue
-                print("Consider answer as regex!")
                 golden_answer = re.compile(golden_answer, re.IGNORECASE)
                 match = re.search(golden_answer, normalized_prediction)
                 if match is not None:
@@ -238,28 +237,15 @@ class Retrieval_Recall(BaseMetric):
     def calculate_metric(self, data):
         golden_answers_list = self.get_dataset_answer(data)
         retrieve_docs = data.retrieval_result
+        matcher = Sub_ExactMatch(self.config)
         recall_score_list = []
         for doc_list, golden_answers in zip(retrieve_docs, golden_answers_list):
             if len(doc_list) < self.topk:
                 warnings.warn(f"Length of retrieved docs is smaller than topk ({self.topk})")
-            doc_list = [doc["contents"] for doc in doc_list[: self.topk]]
-            hit_list = []
-            for doc in doc_list:
-                normalized_doc = normalize_answer(doc)
-                for golden_answer in golden_answers:
-                    normalized_golden_answer = normalize_answer(golden_answer)
-                    # An empty reference is a substring of every document, so it
-                    # only matches an empty document (as in Sub_ExactMatch).
-                    if not normalized_golden_answer:
-                        if not normalized_doc:
-                            hit_list.append(True)
-                            break
-                        continue
-                    if normalized_golden_answer in normalized_doc:
-                        hit_list.append(True)
-                        break
-                else:
-                    hit_list.append(False)
+            hit_list = [
+                matcher.calculate_sub_em(doc["contents"], golden_answers)
+                for doc in doc_list[: self.topk]
+            ]
             score = 1 if any(hit_list) else 0
             recall_score_list.append(score)
         recall_score = sum(recall_score_list) / len(recall_score_list)
@@ -279,28 +265,15 @@ class Retrieval_Precision(BaseMetric):
     def calculate_metric(self, data):
         golden_answers_list = self.get_dataset_answer(data)
         retrieve_docs = data.retrieval_result
+        matcher = Sub_ExactMatch(self.config)
         precision_score_list = []
         for doc_list, golden_answers in zip(retrieve_docs, golden_answers_list):
             if len(doc_list) < self.topk:
                 warnings.warn(f"Length of retrieved docs is smaller than topk ({self.topk})")
-            doc_list = [doc["contents"] for doc in doc_list[: self.topk]]
-            hit_list = []
-            for doc in doc_list:
-                normalized_doc = normalize_answer(doc)
-                for golden_answer in golden_answers:
-                    normalized_golden_answer = normalize_answer(golden_answer)
-                    # An empty reference is a substring of every document, so it
-                    # only matches an empty document (as in Sub_ExactMatch).
-                    if not normalized_golden_answer:
-                        if not normalized_doc:
-                            hit_list.append(True)
-                            break
-                        continue
-                    if normalized_golden_answer in normalized_doc:
-                        hit_list.append(True)
-                        break
-                else:
-                    hit_list.append(False)
+            hit_list = [
+                matcher.calculate_sub_em(doc["contents"], golden_answers)
+                for doc in doc_list[: self.topk]
+            ]
             score = sum(hit_list) / len(hit_list) if hit_list else 0.0
             precision_score_list.append(score)
         precision_score = sum(precision_score_list) / len(precision_score_list)
