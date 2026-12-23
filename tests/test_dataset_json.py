@@ -41,6 +41,26 @@ class TestDatasetJson(unittest.TestCase):
         self.assertEqual(restored[0].metadata, {"source": "合成样本"})
         self.assertEqual(restored[0].choices, ["甲", "乙"])
 
+    def test_jsonl_save_writes_one_record_per_line(self):
+        self.path = self.path.with_suffix(".jsonl")
+        self.records[0]["question"] = "第一行\n第二行"
+        dataset = Dataset(config=self.config, data=self.records)
+        dataset.update_output("pred", ["0", "1", "x", "3"])
+        dataset.save(self.path)
+
+        lines = self.path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), len(self.records))
+        self.assertEqual([json.loads(line) for line in lines], [item.to_dict() for item in dataset])
+        restored = self.load()
+        self.assertEqual(restored.question, dataset.question)
+        self.assertEqual(restored.pred, dataset.pred)
+
+    def test_empty_jsonl_save_writes_no_records(self):
+        self.path = self.path.with_suffix(".jsonl")
+        Dataset(config=self.config, data=[]).save(str(self.path))
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "")
+        self.assertEqual(len(self.load()), 0)
+
     def test_numpy_metadata_can_be_saved_without_mutating_the_item(self):
         metadata = {
             "rank": np.int64(2),

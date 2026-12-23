@@ -131,7 +131,7 @@ class Dataset:
                         first_char = f.read(1)
                     f.seek(0)
 
-                # Dataset.save writes JSON arrays; older .json files can
+                # Dataset.save writes arrays to .json; older files can
                 # still contain one JSON object per line, just like .jsonl.
                 if first_char == "[":
                     data = [Item(item_dict) for item_dict in json.load(f)]
@@ -207,6 +207,12 @@ class Dataset:
 
     def save(self, save_path: str) -> None:
         """Save the dataset into the original format."""
+
+        if os.fspath(save_path).endswith(".jsonl"):
+            with open(save_path, "w", encoding="utf-8") as f:
+                for item in self.data:
+                    f.write(json.dumps(item.to_dict(), ensure_ascii=False) + "\n")
+            return
 
         save_data = [item.to_dict() for item in self.data]
         with open(save_path, "w", encoding="utf-8") as f:
