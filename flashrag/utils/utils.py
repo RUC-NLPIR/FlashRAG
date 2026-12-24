@@ -185,6 +185,23 @@ def extract_between(text: str, start_tag: str, end_tag: str):
         return matches[-1].strip()
     return None
 
+def extract_boxed(text: str):
+    """Return the content of the last balanced ``\\boxed{...}`` in ``text``, or None."""
+    tag = "\\boxed{"
+    start = text.rfind(tag)
+    while start != -1:
+        depth = 1
+        for pos in range(start + len(tag), len(text)):
+            if text[pos] == "{":
+                depth += 1
+            elif text[pos] == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[start + len(tag) : pos].strip()
+        # Unbalanced (e.g. truncated output): fall back to an earlier \boxed.
+        start = text.rfind(tag, 0, start)
+    return None
+
 def extract_between_all(text:str, start_tag:str, end_tag:str):
     pattern = re.escape(start_tag) + r"(.*?)" + re.escape(end_tag)
     matches = re.findall(pattern, text, flags=re.DOTALL)
