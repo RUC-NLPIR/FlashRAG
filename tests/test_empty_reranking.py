@@ -1,0 +1,50 @@
+from unittest.mock import Mock
+
+import numpy as np
+import pytest
+
+from flashrag.retriever import BiReranker, BM25Retriever
+
+
+@pytest.fixture
+def reranker():
+    ranker = object.__new__(BiReranker)
+    ranker.topk = 1
+    ranker.batch_size = 8
+    ranker.encoder = Mock()
+    return ranker
+
+
+def test_bm25_no_hits_with_reranking(reranker):
+    retriever = object.__new__(BM25Retriever)
+    retriever.backend = "pyserini"
+    retriever.topk = 5
+    retriever.use_cache = retriever.save_cache = False
+    retriever.use_reranker = True
+    retriever.reranker = reranker
+    retriever.searcher = Mock()
+    retriever.searcher.search.return_value = []
+
+    assert retriever.search("no hits", return_score=True) == ([], [])
+    reranker.encoder.encode.assert_not_called()
+
+
+def test_no_candidates_in_any_group(reranker):
+    reranker.encoder.encode.return_value = np.ones((2, 1))
+    docs, scores = reranker.rerank(["first", "second"], [[], []])
+    assert docs == scores == [[], []]
+    assert docs[0] is not docs[1] and docs[0] is not scores[0]
+    reranker.encoder.encode.assert_not_called()
+
+
+def test_empty_rerank_batch(reranker):
+    assert reranker.rerank([], []) == ([], [])
+    reranker.encoder.encode.assert_not_called()
+
+
+def test_empty_group_preserves_other_queries_and_scores(reranker):
+    reranker.encoder.encode.side_effect = [np.array([[1], [2], [3]]), np.array([[1], [2], [4]])]
+    with pytest.warns(UserWarning, match="less than the topk"):
+        docs, scores = reranker.rerank(["first", "second", "third"], [["a", "b"], [], ["c"]])
+    assert docs == [["b"], [], ["c"]]
+    assert scores == [[2.0], [], [12.0]]

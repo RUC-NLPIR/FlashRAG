@@ -40,10 +40,15 @@ class BaseReranker:
             topk = self.topk
         if isinstance(query_list, str):
             query_list = [query_list]
-        if not isinstance(doc_list[0], list):
+        if not doc_list and len(query_list) == 1:
+            doc_list = [[]]
+        elif doc_list and not isinstance(doc_list[0], list):
             doc_list = [doc_list]
 
         assert len(query_list) == len(doc_list)
+        if not any(doc_list):
+            return [[] for _ in query_list], [[] for _ in query_list]
+
         if topk > min([len(docs) for docs in doc_list]):
             warnings.warn("The number of doc returned by the retriever is less than the topk.")
 
