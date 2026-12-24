@@ -707,16 +707,22 @@ class LLMJudge(BaseMetric):
 
     @staticmethod
     def extract_judge_score(answer: str, split_str: str = "Total rating:") -> float:
-        try:
-            if split_str in answer:
-                rating = answer.split(split_str)[1]
-            else:
-                rating = answer
-            digit_groups = [el.strip() for el in re.findall(r"\d+(?:\.\d+)?", rating)]
-            return float(digit_groups[0])
-        except Exception as e:
-            print(e)
-            return 0
+        """Return the judge's 0-10 rating, or NaN when the reply has no usable rating.
+
+        A reply without a number (a refusal, "N/A") or with a number outside the
+        0-10 scale is a judge failure, not a verdict that the answer is useless.
+        """
+        if split_str in answer:
+            rating = answer.split(split_str)[1]
+        else:
+            rating = answer
+        match = re.search(r"-?\d+(?:\.\d+)?", rating)
+        if match is None:
+            return float("nan")
+        value = float(match.group())
+        if not 0 <= value <= 10:
+            return float("nan")
+        return value
 
     def calculate_metric(self, data):
         question_list = data.question
@@ -730,7 +736,16 @@ class LLMJudge(BaseMetric):
         # rescale score
         metric_score_list = [score / 10 for score in metric_score_list]
 
-        score = sum(metric_score_list) / len(metric_score_list)
+        # Unparseable or out-of-range judge replies stay NaN per sample and are
+        # left out of the mean, so a judge failure does not count as a 0 rating.
+        valid_scores = [score for score in metric_score_list if not np.isnan(score)]
+        n_invalid = len(metric_score_list) - len(valid_scores)
+        if n_invalid:
+            warnings.warn(
+                f"llm_judge: {n_invalid} of {len(metric_score_list)} judge replies had no "
+                "rating in 0-10 and were left out of llm_judge_score"
+            )
+        score = sum(valid_scores) / len(valid_scores) if valid_scores else float("nan")
 
         return {"llm_judge_score": score}, metric_score_list
 
