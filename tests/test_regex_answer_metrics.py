@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from flashrag.evaluator.metrics import ExactMatch, Sub_ExactMatch
+from flashrag.evaluator.metrics import ExactMatch, Retrieval_Precision, Retrieval_Recall, Sub_ExactMatch
 
 
 class TestRegexAnswerMetrics(unittest.TestCase):
@@ -50,6 +50,28 @@ class TestRegexAnswerMetrics(unittest.TestCase):
         self.assertEqual(self.exact.calculate_metric(data), ({"em": 1.0}, [1.0, 1.0]))
         self.assertEqual(
             self.substring.calculate_metric(data), ({"acc": 1.0}, [1.0, 1.0])
+        )
+
+    def test_retrieval_matches_answer_patterns_in_passages(self):
+        config = {
+            "dataset_name": "curatedtrec",
+            "metric_setting": {"retrieval_recall_topk": 2},
+        }
+        data = SimpleNamespace(
+            choices=[[], []],
+            golden_answers=[[r"After the Fall|Finishing the Play"], [r"C\+\+"]],
+            retrieval_result=[
+                [{"contents": "He wrote AFTER THE FALL."}, {"contents": "Unrelated"}],
+                [{"contents": "Plain C"}, {"contents": "Unrelated"}],
+            ],
+        )
+        self.assertEqual(
+            Retrieval_Recall(config).calculate_metric(data),
+            ({"retrieval_recall_top2": 0.5}, [1, 0]),
+        )
+        self.assertEqual(
+            Retrieval_Precision(config).calculate_metric(data),
+            ({"retrieval_precision_top2": 0.25}, [0.5, 0.0]),
         )
 
     def test_plain_text_datasets_still_normalize_predictions(self):
