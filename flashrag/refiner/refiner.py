@@ -154,7 +154,8 @@ class ExtractiveRefiner(BaseRefiner):
             model_path=self.model_path, 
             pooling_method=self.pooling_method, 
             max_length=self.encode_max_length, 
-            use_fp16=True
+            use_fp16=True,
+            instruction=config["instruction"] if "instruction" in config else None,
         )
 
     def batch_run(self, dataset, batch_size=16):
