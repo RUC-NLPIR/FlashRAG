@@ -1,5 +1,6 @@
 import re
 import string
+import unicodedata
 
 
 def normalize_answer(s):
@@ -11,7 +12,11 @@ def normalize_answer(s):
 
     def remove_punc(text):
         exclude = set(string.punctuation)
-        return "".join(ch for ch in text if ch not in exclude)
+        # Also drop non-ASCII punctuation (Arabic ، ؟ « », CJK 。，、 etc.), otherwise
+        # "北京。" never matches "北京"
+        return "".join(
+            ch for ch in text if ch not in exclude and not unicodedata.category(ch).startswith("P")
+        )
 
     def lower(text):
         return text.lower()
