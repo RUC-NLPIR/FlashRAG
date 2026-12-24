@@ -447,9 +447,10 @@ class Rouge_Score(BaseMetric):
         if (pred, tuple(golden_answers)) in self.cached_scores:
             return self.cached_scores[(pred, tuple(golden_answers))]
         output = {}
+        # rouge splits sentences on periods and raises if none remain (e.g. "...").
+        has_prediction = bool(pred.replace(".", "").strip())
         for answer in golden_answers:
-            # The rouge package raises on empty text, so score an empty prediction or answer as 0.
-            if pred.strip() and answer.strip():
+            if has_prediction and answer.replace(".", "").strip():
                 scores = self.scorer.get_scores(pred, answer)
             else:
                 scores = [{key: {"f": 0.0} for key in ["rouge-1", "rouge-2", "rouge-l"]}]
