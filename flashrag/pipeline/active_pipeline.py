@@ -364,7 +364,8 @@ class SelfRAGPipeline(BasicPipeline):
             pred = pred.replace("<|endoftext|>", "")
 
         pred = pred.strip()
-        if type(pred) is str and pred[0] == "#" or pred[0] == ":":
+        # The model can output only control tokens, which leaves no text
+        if pred.startswith(("#", ":")):
             pred = pred[1:]
         if len(pred) == 0:
 
