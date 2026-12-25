@@ -444,8 +444,15 @@ class Rouge_Score(BaseMetric):
         self.scorer = Rouge()
 
     def calculate_rouge(self, pred, golden_answers):
-        if (pred, tuple(golden_answers)) in self.cached_scores:
-            return self.cached_scores[(pred, tuple(golden_answers))]
+        if isinstance(golden_answers, str):
+            golden_answers = [golden_answers]
+        cache_key = (pred, tuple(golden_answers))
+        if cache_key in self.cached_scores:
+            return self.cached_scores[cache_key]
+        if not golden_answers:
+            output = {key: 0.0 for key in ["rouge-1", "rouge-2", "rouge-l"]}
+            self.cached_scores[cache_key] = output
+            return output
         output = {}
         # rouge splits sentences on periods and raises if none remain (e.g. "...").
         has_prediction = bool(pred.replace(".", "").strip())
@@ -461,7 +468,7 @@ class Rouge_Score(BaseMetric):
         for k, v in output.items():
             output[k] = max(v)
 
-        self.cached_scores[(pred, tuple(golden_answers))] = output
+        self.cached_scores[cache_key] = output
         return output
 
 
@@ -537,9 +544,15 @@ class ZH_Rouge_Score(BaseMetric):
 
     def calculate_rouge(self, pred, golden_answers):
         import jieba
+        if isinstance(golden_answers, str):
+            golden_answers = [golden_answers]
         cache_key = (pred, tuple(golden_answers))
         if cache_key in self.cached_scores:
             return self.cached_scores[cache_key]
+        if not golden_answers:
+            output = {key: 0.0 for key in ["rouge-1", "rouge-2", "rouge-l"]}
+            self.cached_scores[cache_key] = output
+            return output
         output = {}
         pred = ' '.join(jieba.cut(pred))
         for answer in golden_answers:

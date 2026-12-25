@@ -166,7 +166,7 @@ def compute_bleu(reference_corpus, translation_corpus, max_order=4, smooth=False
     reference_length = 0
     translation_length = 0
     for references, translation in zip(reference_corpus, translation_corpus):
-        reference_length += min(len(r) for r in references)
+        reference_length += min((len(r) for r in references), default=0)
         translation_length += len(translation)
 
         merged_ref_ngram_counts = collections.Counter()
