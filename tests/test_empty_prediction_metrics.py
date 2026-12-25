@@ -82,6 +82,37 @@ class TestRougeMetrics(unittest.TestCase):
                 self.assertAlmostEqual(sample_scores[0], 1.0, places=5)
                 self.assertEqual(sample_scores[1], 0.0)
 
+    def test_empty_golden_answer_list_scores_zero_for_rouge(self):
+        data = build_data(
+            ["the capital is paris", "hallucinated answer"],
+            [["the capital is paris"], []],
+        )
+        for metric_class in (Rouge_1, Rouge_2, Rouge_L):
+            with self.subTest(metric=metric_class.metric_name):
+                result, sample_scores = metric_class(
+                    {"dataset_name": "nq"}
+                ).calculate_metric(data)
+                self.assertAlmostEqual(sample_scores[0], 1.0, places=5)
+                self.assertEqual(sample_scores[1], 0.0)
+                self.assertAlmostEqual(
+                    result[metric_class.metric_name], 0.5, places=5
+                )
+
+        zh_data = build_data(
+            ["北京是中国的首都", "空参考答案"],
+            [["北京是中国的首都"], []],
+        )
+        for metric_class in (ZH_Rouge_1, ZH_Rouge_2, ZH_Rouge_L):
+            with self.subTest(metric=metric_class.metric_name):
+                result, sample_scores = metric_class(
+                    {"dataset_name": "zh"}
+                ).calculate_metric(zh_data)
+                self.assertAlmostEqual(sample_scores[0], 1.0, places=5)
+                self.assertEqual(sample_scores[1], 0.0)
+                self.assertAlmostEqual(
+                    result[metric_class.metric_name], 0.5, places=5
+                )
+
 
 class TestChineseRougeCache(unittest.TestCase):
     def setUp(self):
@@ -172,6 +203,23 @@ class TestBleu(unittest.TestCase):
                 result, sample_scores = BLEU(config).calculate_metric(data)
                 self.assertEqual(sample_scores, [0.0, 0.0])
                 self.assertEqual(result["bleu"], 0.0)
+
+    def test_empty_reference_list_scores_zero(self):
+        data = build_data(
+            ["the capital of france is paris", "hallucinated answer"],
+            [["the capital of france is paris"], []],
+        )
+
+        for smooth in (False, True):
+            with self.subTest(smooth=smooth):
+                config = {
+                    "dataset_name": "nq",
+                    "metric_setting": {"bleu_smooth": smooth},
+                }
+                result, sample_scores = BLEU(config).calculate_metric(data)
+                self.assertAlmostEqual(sample_scores[0], 1.0)
+                self.assertEqual(sample_scores[1], 0.0)
+                self.assertGreater(result["bleu"], 0.0)
 
 
 if __name__ == "__main__":
