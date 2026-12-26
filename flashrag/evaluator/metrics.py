@@ -35,7 +35,12 @@ class BaseMetric:
         golden_answers_list = []
         for choices, golden_answers in zip(data.choices, data.golden_answers):
             if choices:
-                golden_answers = [choices[idx] for idx in golden_answers]
+                answers = []
+                for idx in golden_answers:
+                    if idx < 0:
+                        raise IndexError(f"Negative choice index in golden_answers: {idx}")
+                    answers.append(choices[idx])
+                golden_answers = answers
             golden_answers_list.append(golden_answers)
 
         return golden_answers_list
