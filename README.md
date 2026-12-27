@@ -643,6 +643,8 @@ For each dataset, we save each split as a `jsonl` file, and each line is a dict 
 
 When `golden_doc_ids` is available, FlashRAG can evaluate retrieved source documents with `retrieval_doc_recall`, `retrieval_doc_precision`, `retrieval_doc_f1`, and `retrieval_doc_map`.
 
+For contextual faithfulness under knowledge conflict, FlashRAG also supports loading [CoFaithfulQA](https://huggingface.co/datasets/chengpingan/CoFaithfulQA) via `flashrag.dataset.load_cofaithfulqa` and evaluating predictions with deterministic `conr`, `memr`, and `mr` metrics.
+
 Below is the list of datasets along with the corresponding sample sizes:
 
 | Task                      | Dataset Name    | Knowledge Source | # Train   | # Dev   | # Test |

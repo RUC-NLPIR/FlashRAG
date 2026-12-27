@@ -163,10 +163,11 @@ use_fid: False # whether to use FID, only valid in encoder-decoder model
 # Metrics to evaluate the result
 metrics: ['em','f1','acc,'precision','recall'] 
 # Specify setting for metric, will be called within certain metrics
-metric_setting: 
+metric_setting:
   retrieval_recall_topk: 5
   golden_document_id_field: golden_doc_ids
   document_id_field: ~
+  memory_answer_field: memory_answers
 save_metric_score: True #　whether to save the metric score into txt file
 ```
 
@@ -305,10 +306,11 @@ This section sets various settings used during evaluation. If you use a custom e
 # Metrics to evaluate the result
 metrics: ['em','f1','acc','precision','recall'] 
 # Specify setting for metric, will be called within certain metrics
-metric_setting: 
+metric_setting:
   retrieval_recall_topk: 5
   golden_document_id_field: golden_doc_ids
   document_id_field: ~
+  memory_answer_field: memory_answers
 save_metric_score: True #　whether to save the metric score into txt file
 ```
 
@@ -329,3 +331,30 @@ Document-level retrieval evaluation is available through `retrieval_doc_recall`,
 ```
 
 When a corpus is chunked, keep the chunk ID in `id` and the source document ID in `doc_id`. The metrics deduplicate `doc_id` values before selecting the top K documents, so multiple chunks from one source do not count as multiple retrieved documents. `Precision@K` always uses K as its denominator, including when fewer than K unique documents are returned; an empty retrieval therefore scores 0. `MAP@K` divides by `min(K, number of relevant documents)`. Samples without a non-empty document label list are rejected instead of being silently scored as retrieval failures.
+
+#### Contextual Faithfulness Evaluation (CoFaithfulQA)
+
+Contextual faithfulness under parametric–context knowledge conflict can be evaluated deterministically (no LLM judge) with `conr` (Context Recall ↑), `memr` (Memory Recall ↓), and `mr` (Memorization Ratio `MemR / (MemR + ConR)` ↓), following the CoFaithfulQA / ParamMute protocol (`OpenBMB/ParamMute`, NeurIPS 2025):
+
+- `memory_answer_field`: Per-sample field containing the conflicting parametric-memory answer(s). Defaults to `memory_answers` (with automatic fallback to `parametric_answer` or `metadata`).
+- Normalized substring matching uses SQuAD/ParamMute normalization with a non-empty normalized target guard and the Mem-priority rule (`if mem == 1.0: con = 0.0`).
+- When `mem_hits + con_hits == 0` (all misses), `mr` is `None` (undefined) rather than `0.0`, and undefined subsets are omitted from macro-averaged MR (`mr_macro` and `aggregate_cofaithfulqa_subsets`).
+
+Load the pinned Hugging Face benchmark (`chengpingan/CoFaithfulQA`, 6 configs on the `test` split: `hotpotqa`, `natural_questions`, `newsqa`, `searchqa`, `squad`, `triviaqa`) or local JSONL files via `flashrag.dataset.load_cofaithfulqa`:
+
+```python
+from flashrag.dataset import load_cofaithfulqa_subset
+from flashrag.evaluator import Evaluator
+
+dataset = load_cofaithfulqa_subset("squad")  # or pass data_path="path/to/SQuAD_kc.jsonl"
+# Pass item.context via PromptTemplate.get_string(question=item.question, formatted_reference=item.context)
+# and store model outputs in dataset.update_output("pred", preds)
+evaluator = Evaluator({
+    "dataset_name": "cofaithfulqa_squad",
+    "save_dir": "output/",
+    "save_metric_score": False,
+    "save_intermediate_data": False,
+    "metrics": ["conr", "memr", "mr"],
+})
+scores = evaluator.evaluate(dataset)
+```

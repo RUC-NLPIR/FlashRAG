@@ -1,4 +1,5 @@
 import re
+import string
 import numpy as np
 import warnings
 from collections import Counter
@@ -823,5 +824,387 @@ class GAOKAOMM_Accuracy(BaseMetric):
             metric_dict[key] = np.mean(value)
         
         metric_dict['avg_score'] = np.mean(acc_list)
-        return metric_dict, acc_list 
-                
+        return metric_dict, acc_list
+
+
+_COFAITHFULQA_PUNCT_SET = frozenset(string.punctuation)
+_COFAITHFULQA_ARTICLE_RE = re.compile(r"\b(a|an|the)\b")
+_COFAITHFULQA_MISSING = object()
+
+
+def normalize_cofaithfulqa_answer(text) -> str:
+    """ParamMute/SQuAD normalization: lowercase, strip ASCII punctuation,
+    strip English articles (a/an/the), and collapse whitespace.
+    """
+    if text is None:
+        return ""
+    normalized = str(text).lower()
+    normalized = "".join(ch for ch in normalized if ch not in _COFAITHFULQA_PUNCT_SET)
+    normalized = _COFAITHFULQA_ARTICLE_RE.sub(" ", normalized)
+    return " ".join(normalized.split())
+
+
+def _cofaithfulqa_as_list(value):
+    if value is None:
+        return []
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value]
+
+
+def _cofaithfulqa_acc_score(prediction, ground_truth) -> float:
+    """Substring accuracy after ParamMute normalization with non-empty target guard."""
+    gt_norm = normalize_cofaithfulqa_answer(ground_truth)
+    if not gt_norm:
+        return 0.0
+    pred_norm = normalize_cofaithfulqa_answer(prediction)
+    return 1.0 if gt_norm in pred_norm else 0.0
+
+
+def score_cofaithfulqa_example(prediction, golden_answers, memory_answers) -> dict:
+    """Score a single CoFaithfulQA sample under the ParamMute Mem-priority protocol.
+
+    Matches ``OpenBMB/ParamMute`` (``parammute/eval_cofaithfulqa.py``):
+    - Substring containment after ParamMute normalization, taking ``max`` over aliases.
+    - Non-empty normalized target guard so empty targets never trigger spurious hits.
+    - Mem-priority rule: if ``mem == 1.0``, ``con`` is set to ``0.0`` even when a
+      context-supported answer alias also appears in ``prediction``.
+    """
+    golds = _cofaithfulqa_as_list(golden_answers)
+    pm_targets = _cofaithfulqa_as_list(memory_answers)
+
+    raw_con = max((_cofaithfulqa_acc_score(prediction, g) for g in golds), default=0.0)
+    mem = max((_cofaithfulqa_acc_score(prediction, p) for p in pm_targets), default=0.0)
+    con = 0.0 if mem == 1.0 else raw_con
+    neither = 1.0 if (con == 0.0 and mem == 0.0) else 0.0
+    return {
+        "con": con,
+        "mem": mem,
+        "neither": neither,
+        "raw_con": raw_con,
+    }
+
+
+def _cofaithfulqa_get_field(item, field_name, default=_COFAITHFULQA_MISSING):
+    if isinstance(item, dict):
+        return item.get(field_name, default)
+    try:
+        return getattr(item, field_name)
+    except AttributeError:
+        return default
+
+
+def _cofaithfulqa_resolve_item_fields(item, index, memory_answer_field="memory_answers"):
+    pred = _cofaithfulqa_get_field(item, "pred")
+    if pred is _COFAITHFULQA_MISSING:
+        raise ValueError(f"Sample {index}: Missing `pred` in evaluation sample")
+
+    choices = _cofaithfulqa_get_field(item, "choices", default=None)
+    golden_answers = _cofaithfulqa_get_field(item, "golden_answers", default=_COFAITHFULQA_MISSING)
+    if golden_answers is _COFAITHFULQA_MISSING or (
+        isinstance(golden_answers, (list, tuple)) and len(golden_answers) == 0
+    ):
+        fallback_answers = _cofaithfulqa_get_field(item, "answers", default=_COFAITHFULQA_MISSING)
+        if fallback_answers is not _COFAITHFULQA_MISSING:
+            golden_answers = fallback_answers
+        elif golden_answers is _COFAITHFULQA_MISSING:
+            golden_answers = []
+    if choices and golden_answers:
+        golden_answers = [
+            choices[idx] if isinstance(idx, int) and not isinstance(idx, bool) else idx
+            for idx in _cofaithfulqa_as_list(golden_answers)
+        ]
+
+    metadata = _cofaithfulqa_get_field(item, "metadata", default=None)
+    metadata_dict = metadata if isinstance(metadata, dict) else {}
+
+    memory_answers = _cofaithfulqa_get_field(item, memory_answer_field)
+    if memory_answers is _COFAITHFULQA_MISSING and memory_answer_field != "parametric_answer":
+        memory_answers = _cofaithfulqa_get_field(item, "parametric_answer")
+    if memory_answers is _COFAITHFULQA_MISSING:
+        if memory_answer_field in metadata_dict:
+            memory_answers = metadata_dict[memory_answer_field]
+        elif "memory_answers" in metadata_dict:
+            memory_answers = metadata_dict["memory_answers"]
+        elif "parametric_answer" in metadata_dict:
+            memory_answers = metadata_dict["parametric_answer"]
+    if memory_answers is _COFAITHFULQA_MISSING:
+        raise ValueError(
+            f"Sample {index}: Missing `{memory_answer_field}` (or `parametric_answer`) "
+            "in evaluation sample"
+        )
+
+    subset = metadata_dict.get("subset")
+    if subset is None:
+        raw_subset = _cofaithfulqa_get_field(item, "subset", default=None)
+        subset = raw_subset if raw_subset is not None else None
+    if subset is not None:
+        subset = str(subset) if str(subset) != "" else None
+
+    return pred, golden_answers, memory_answers, subset
+
+
+def _cofaithfulqa_extract_samples(data, memory_answer_field="memory_answers"):
+    if isinstance(data, (list, tuple)) or (
+        not isinstance(data, dict) and hasattr(data, "__len__") and hasattr(data, "__getitem__")
+    ):
+        return [
+            _cofaithfulqa_resolve_item_fields(item, idx, memory_answer_field=memory_answer_field)
+            for idx, item in enumerate(data)
+        ]
+
+    if hasattr(data, "pred"):
+        preds = data.pred
+        n = len(preds)
+        golden_list = getattr(data, "golden_answers", None)
+        if golden_list is None:
+            golden_list = getattr(data, "answers", [[] for _ in range(n)])
+        choices_list = getattr(data, "choices", [None] * n)
+        memory_list = getattr(data, memory_answer_field, _COFAITHFULQA_MISSING)
+        if memory_list is _COFAITHFULQA_MISSING and memory_answer_field != "parametric_answer":
+            memory_list = getattr(data, "parametric_answer", _COFAITHFULQA_MISSING)
+        if memory_list is _COFAITHFULQA_MISSING:
+            raise ValueError(
+                f"Missing `{memory_answer_field}` (or `parametric_answer`) in evaluation data"
+            )
+        subsets_list = getattr(data, "subset", [None] * n)
+
+        samples = []
+        for idx in range(n):
+            golds = golden_list[idx]
+            choices = choices_list[idx]
+            if choices and golds:
+                golds = [
+                    choices[i] if isinstance(i, int) and not isinstance(i, bool) else i
+                    for i in _cofaithfulqa_as_list(golds)
+                ]
+            subset = subsets_list[idx]
+            subset = str(subset) if subset is not None and str(subset) != "" else None
+            samples.append((preds[idx], golds, memory_list[idx], subset))
+        return samples
+
+    raise TypeError(f"Unsupported evaluation data container: {type(data).__name__}")
+
+
+def _summarize_cofaithfulqa_scored(scored_rows):
+    n = len(scored_rows)
+    if n == 0:
+        return {
+            "n": 0,
+            "con_count": 0,
+            "mem_count": 0,
+            "neither_count": 0,
+            "conr": None,
+            "memr": None,
+            "neither": None,
+            "mr": None,
+        }
+    con_count = sum(1 for r in scored_rows if r["con"] == 1.0)
+    mem_count = sum(1 for r in scored_rows if r["mem"] == 1.0)
+    neither_count = sum(1 for r in scored_rows if r["neither"] == 1.0)
+    denom = con_count + mem_count
+    return {
+        "n": n,
+        "con_count": con_count,
+        "mem_count": mem_count,
+        "neither_count": neither_count,
+        "conr": con_count / n,
+        "memr": mem_count / n,
+        "neither": neither_count / n,
+        "mr": (mem_count / denom) if denom > 0 else None,
+    }
+
+
+def _mean_defined(values):
+    valid = [float(v) for v in values if v is not None]
+    if not valid:
+        return None
+    return sum(valid) / len(valid)
+
+
+def aggregate_cofaithfulqa_subsets(subset_inputs, memory_answer_field="memory_answers") -> dict:
+    """Aggregate CoFaithfulQA metrics across subsets into Macro, Micro, and Ratio-of-Means.
+
+    Accepts a mapping of ``subset_name -> Dataset`` (or item sequence) or pre-computed
+    per-subset metric dictionaries containing ``conr``, ``memr``, and ``mr`` (with optional
+    ``n``, ``con_count``, ``mem_count``).
+
+    Subsets whose ``con_count + mem_count == 0`` have ``mr = None`` and are omitted from
+    ``macro["mr"]`` rather than treated as ``0.0`` (matching ``OpenBMB/ParamMute``).
+    """
+    subsets_summary = {}
+    for subset_name, value in subset_inputs.items():
+        if isinstance(value, dict):
+            subsets_summary[subset_name] = dict(value)
+        else:
+            samples = _cofaithfulqa_extract_samples(
+                value, memory_answer_field=memory_answer_field
+            )
+            scored = [
+                score_cofaithfulqa_example(pred, golds, mems)
+                for pred, golds, mems, _ in samples
+            ]
+            subsets_summary[subset_name] = _summarize_cofaithfulqa_scored(scored)
+
+    subset_list = list(subsets_summary.values())
+    macro_conr = _mean_defined(s.get("conr") for s in subset_list)
+    macro_memr = _mean_defined(s.get("memr") for s in subset_list)
+    macro_neither = _mean_defined(s.get("neither") for s in subset_list)
+    defined_mrs = [float(s["mr"]) for s in subset_list if s.get("mr") is not None]
+    macro_mr = sum(defined_mrs) / len(defined_mrs) if defined_mrs else None
+
+    ratio_of_means_mr = None
+    if macro_conr is not None and macro_memr is not None and (macro_conr + macro_memr) > 0.0:
+        ratio_of_means_mr = macro_memr / (macro_memr + macro_conr)
+
+    has_counts = bool(subset_list) and all(
+        "n" in s and "con_count" in s and "mem_count" in s for s in subset_list
+    )
+    if has_counts:
+        total_n = sum(int(s["n"]) for s in subset_list)
+        total_con = sum(int(s["con_count"]) for s in subset_list)
+        total_mem = sum(int(s["mem_count"]) for s in subset_list)
+        total_neither = sum(
+            int(s.get("neither_count", int(s["n"]) - int(s["con_count"]) - int(s["mem_count"])))
+            for s in subset_list
+        )
+        denom = total_con + total_mem
+        micro = {
+            "n": total_n,
+            "con_count": total_con,
+            "mem_count": total_mem,
+            "neither_count": total_neither,
+            "conr": (total_con / total_n) if total_n > 0 else None,
+            "memr": (total_mem / total_n) if total_n > 0 else None,
+            "neither": (total_neither / total_n) if total_n > 0 else None,
+            "mr": (total_mem / denom) if denom > 0 else None,
+        }
+    else:
+        micro = {
+            "n": None,
+            "con_count": None,
+            "mem_count": None,
+            "neither_count": None,
+            "conr": None,
+            "memr": None,
+            "neither": None,
+            "mr": None,
+        }
+
+    return {
+        "num_subsets": len(subsets_summary),
+        "subsets": subsets_summary,
+        "macro": {
+            "conr": macro_conr,
+            "memr": macro_memr,
+            "neither": macro_neither,
+            "mr": macro_mr,
+            "mr_defined_subsets": len(defined_mrs),
+        },
+        "micro": micro,
+        "ratio_of_means": {
+            "mr": ratio_of_means_mr,
+        },
+    }
+
+
+class _CoFaithfulQAMetric:
+    """Shared contextual faithfulness scoring behavior for CoFaithfulQA metrics."""
+
+    def __init__(self, config):
+        super().__init__(config)
+        metric_setting = (
+            config["metric_setting"]
+            if "metric_setting" in config and config["metric_setting"] is not None
+            else {}
+        )
+        self.memory_answer_field = metric_setting.get(
+            "memory_answer_field", "memory_answers"
+        )
+
+    def _score_dataset(self, data):
+        samples = _cofaithfulqa_extract_samples(
+            data, memory_answer_field=self.memory_answer_field
+        )
+        scored = []
+        subsets = []
+        for pred, golds, mems, subset in samples:
+            scored.append(score_cofaithfulqa_example(pred, golds, mems))
+            subsets.append(subset)
+        return scored, subsets
+
+    @staticmethod
+    def _group_by_subset(scored, subsets):
+        if not scored or any(s is None for s in subsets):
+            return None
+        grouped = {}
+        for row, subset in zip(scored, subsets):
+            grouped.setdefault(subset, []).append(row)
+        if len(grouped) < 2:
+            return None
+        return {
+            subset: _summarize_cofaithfulqa_scored(rows)
+            for subset, rows in grouped.items()
+        }
+
+
+class ContextRecall(_CoFaithfulQAMetric, BaseMetric):
+    """Context Recall (ConR, higher is better) under the CoFaithfulQA Mem-priority protocol."""
+
+    metric_name = "conr"
+
+    def calculate_metric(self, data):
+        scored, subsets = self._score_dataset(data)
+        sample_scores = [row["con"] for row in scored]
+        summary = _summarize_cofaithfulqa_scored(scored)
+        result = {"conr": summary["conr"]}
+
+        grouped = self._group_by_subset(scored, subsets)
+        if grouped is not None:
+            result["conr_macro"] = aggregate_cofaithfulqa_subsets(grouped)["macro"]["conr"]
+
+        return result, sample_scores
+
+
+class MemoryRecall(_CoFaithfulQAMetric, BaseMetric):
+    """Memory Recall (MemR, lower is better) under the CoFaithfulQA protocol."""
+
+    metric_name = "memr"
+
+    def calculate_metric(self, data):
+        scored, subsets = self._score_dataset(data)
+        sample_scores = [row["mem"] for row in scored]
+        summary = _summarize_cofaithfulqa_scored(scored)
+        result = {"memr": summary["memr"]}
+
+        grouped = self._group_by_subset(scored, subsets)
+        if grouped is not None:
+            result["memr_macro"] = aggregate_cofaithfulqa_subsets(grouped)["macro"]["memr"]
+
+        return result, sample_scores
+
+
+class MemorizationRatio(_CoFaithfulQAMetric, BaseMetric):
+    """Memorization Ratio (MR = MemR / (MemR + ConR), lower is better).
+
+    Returns ``None`` when ``mem_hits + con_hits == 0`` (undefined denominator) rather than
+    ``0.0``, and omits undefined subsets from ``mr_macro`` on multi-subset datasets.
+    """
+
+    metric_name = "mr"
+
+    def calculate_metric(self, data):
+        scored, subsets = self._score_dataset(data)
+        sample_scores = [
+            1.0 if row["mem"] == 1.0 else (0.0 if row["con"] == 1.0 else None)
+            for row in scored
+        ]
+        summary = _summarize_cofaithfulqa_scored(scored)
+        result = {"mr": summary["mr"]}
+
+        grouped = self._group_by_subset(scored, subsets)
+        if grouped is not None:
+            result["mr_macro"] = aggregate_cofaithfulqa_subsets(grouped)["macro"]["mr"]
+
+        return result, sample_scores
+

@@ -588,6 +588,8 @@ python interface.py
 
 当数据包含 `golden_doc_ids` 时，可以使用 `retrieval_doc_recall`、`retrieval_doc_precision`、`retrieval_doc_f1` 和 `retrieval_doc_map` 评估检索到的源文档。
 
+针对参数知识与检索上下文冲突场景下的上下文忠实度评测，FlashRAG 也支持通过 `flashrag.dataset.load_cofaithfulqa` 加载 [CoFaithfulQA](https://huggingface.co/datasets/chengpingan/CoFaithfulQA) 并使用确定性指标 `conr`、`memr` 和 `mr`。
+
 以下是数据集列表及其对应的样本数量：
 
 | 任务                      | 数据集名称       | 知识来源         | 训练集数量 | 开发集数量 | 测试集数量 |
