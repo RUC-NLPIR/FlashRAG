@@ -120,10 +120,11 @@ class TestMixedChoiceMetrics(unittest.TestCase):
         self.assertEqual(BaseMetric(CONFIG).get_dataset_answer(make_dataset([])), [])
 
     def test_invalid_choice_index_is_not_silently_accepted(self):
-        invalid = copy.deepcopy(CHOICE)
-        invalid["golden_answers"] = [99]
-        with self.assertRaises(IndexError):
-            BaseMetric(CONFIG).get_dataset_answer(make_dataset([invalid]))
+        for indices in ([99], [-1], [0, -2]):
+            with self.subTest(indices=indices):
+                invalid = {**CHOICE, "golden_answers": indices}
+                with self.assertRaises(IndexError):
+                    BaseMetric(CONFIG).get_dataset_answer(make_dataset([invalid]))
 
     def test_answer_based_retrieval_uses_each_rows_answer_text(self):
         dataset = make_dataset([CHOICE, FREE, MULTIPLE_ANSWERS])
