@@ -126,5 +126,6 @@ metric_setting:
   retrieval_recall_topk: 5
   golden_document_id_field: "golden_doc_ids"
   document_id_field: ~
+  memory_answer_field: "memory_answers"
   tokenizer_name: "gpt-4"
 save_metric_score: True #　whether to save the metric score into txt file

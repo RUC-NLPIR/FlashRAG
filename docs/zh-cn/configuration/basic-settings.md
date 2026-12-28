@@ -65,6 +65,7 @@ metric_setting:
   retrieval_recall_topk: 5
   golden_document_id_field: "golden_doc_ids"
   document_id_field: ~
+  memory_answer_field: "memory_answers"
   tokenizer_name: "gpt-4"
 # 是否保存最终的评测分数
 save_metric_score: True 
@@ -85,6 +86,9 @@ save_metric_score: True
      - `retrieval_doc_precision`: 基于文档 ID 计算 Precision@K。
      - `retrieval_doc_f1`: 基于文档 ID 计算 F1@K。
      - `retrieval_doc_map`: 基于文档 ID 计算 MAP@K。
+     - `conr`: 上下文召回率（Context Recall ↑），按 CoFaithfulQA / ParamMute 协议衡量模型遵循上下文答案的比例（采用 Mem 优先规则）。
+     - `memr`: 参数记忆召回率（Memory Recall ↓），衡量模型回退到冲突参数记忆答案的比例。
+     - `mr`: 参数记忆占比（Memorization Ratio = `MemR / (MemR + ConR)` ↓）；当 `Mem + Con = 0` 时返回 `None` 并在多子集宏平均中跳过。
      - `rouge-1`, `rouge-2`, `rouge-l`
      - `zh_rouge-1`, `zh_rouge-2`, `zh_rouge-l`: 中文版本
      - `bleu`
@@ -95,6 +99,7 @@ save_metric_score: True
      - `retrieval_recall_topk`: 在检索任务中，指定需要考虑的召回结果数量，这里设置为 5，意味着评估时考虑前 5 个候选结果。
      - `golden_document_id_field`: 每条评测数据中存放标准相关文档 ID 列表的字段，默认为 `golden_doc_ids`，且列表不能为空。
      - `document_id_field`: 检索结果中的文档 ID 字段。未设置时优先使用 `doc_id`，否则使用 `id`。分块语料建议用 `id` 保存 chunk ID、用 `doc_id` 保存原始文档 ID；计算前会按原始文档 ID 去重。
+     - `memory_answer_field`: CoFaithfulQA 上下文忠实度评测中存放冲突参数记忆答案的字段，默认为 `memory_answers`（自动回退到 `parametric_answer` 或 `metadata`）。
      - `tokenizer_name`: 用于计算输入token数量，可指定openai系列的分词器以及HF支持的各类tokenizer。
 
 文档级 `Precision@K` 始终以 K 为分母，即使实际返回的唯一文档少于 K；空检索结果得分为 0。`MAP@K` 的分母为 K 与标准相关文档数量中的较小值。缺少标准相关文档或列表为空时会直接报错，避免将无标注样本误记为检索失败。
