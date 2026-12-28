@@ -438,7 +438,7 @@ class O2SearcherPipeline(ReasoningPipeline):
                     if "</search>" not in step_output:
                         step_output += '>'
                     queries = extract_between(step_output, self.begin_of_search_token, self.end_of_search_token)
-                    if queries:
+                    if queries is not None:
                         queries = extract_between_all(queries, self.begin_of_query_token, self.end_of_query_token)                    
                     if queries is not None:
                         item.messages.append({'role':'user','content':step_output.strip()})
