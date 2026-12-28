@@ -894,9 +894,8 @@ class MultiRetrieverRouter:
             if self.merge_method == "rerank":
                 warnings.warn("merge_method is rerank, but some query is image, use default method `concat` instead")
                 self.merge_method = "concat"
-            image_query_idx = [i for i, t in enumerate(query_type_list) if t]
-            image_query_list = [query[i] for i in image_query_idx]
-            text_query_list = [q for q in query if q not in image_query_list]
+            image_query_list = [q for q, is_image in zip(query, query_type_list) if is_image]
+            text_query_list = [q for q, is_image in zip(query, query_type_list) if not is_image]
 
             text_output = self._search_or_batch_search(
                 text_query_list,
@@ -910,39 +909,18 @@ class MultiRetrieverRouter:
                 retriever for retriever in self._retriever_list if isinstance(retriever, MultiModalRetriever)
             ]
             image_output = self._search_or_batch_search(
-                text_query_list, target_modal, num, return_score, method="batch_search", retriever_list=retriever_list
+                image_query_list, target_modal, num, return_score, method="batch_search", retriever_list=retriever_list
             )
 
-            # merge text output and image output
+            def restore_order(text_rows, image_rows):
+                text_iter, image_iter = iter(text_rows), iter(image_rows)
+                return [next(image_iter if is_image else text_iter) for is_image in query_type_list]
+
             if return_score:
                 text_result, text_score = text_output
                 image_result, image_score = image_output
-                final_result = []
-                final_score = []
-                text_idx = 0
-                image_idx = 0
-                for idx in range(len(query)):
-                    if idx not in image_query_idx:
-                        final_result.append(text_result[text_idx])
-                        final_score.append(text_score[text_idx])
-                        text_idx += 1
-                    else:
-                        final_result.append(image_result[image_idx])
-                        final_score.append(image_score[image_idx])
-                        image_idx += 1
-                return final_result, final_score
-            else:
-                final_result = []
-                text_idx = 0
-                image_idx = 0
-                for idx in range(len(query)):
-                    if idx not in image_query_idx:
-                        final_result.append(text_result[text_idx])
-                        text_idx += 1
-                    else:
-                        final_result.append(image_result[image_idx])
-                        image_idx += 1
-                return final_result
+                return restore_order(text_result, image_result), restore_order(text_score, image_score)
+            return restore_order(text_output, image_output)
 
 
 class SparseRetriever(BaseTextRetriever):

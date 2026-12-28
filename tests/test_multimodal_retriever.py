@@ -7,7 +7,9 @@ import faiss
 import numpy as np
 
 from datasets import Dataset
-from flashrag.retriever import MultiModalRetriever
+from PIL import Image
+
+from flashrag.retriever import MultiModalRetriever, MultiRetrieverRouter
 
 
 class TestMultiModalRetriever(unittest.TestCase):
@@ -58,6 +60,31 @@ class TestMultiModalRetriever(unittest.TestCase):
         self.assertEqual([[doc["id"] for doc in row] for row in docs], expected_ids)
         if return_score:
             self.assertEqual(scores, expected_scores)
+
+    def test_router_preserves_mixed_query_order_and_scores(self):
+        def encode(queries, modal):
+            if modal == "image":
+                return np.asarray([[0, image.getpixel((0, 0))] for image in queries], dtype="float32")
+            return np.asarray([[2, 0]] * len(queries), dtype="float32")
+
+        index = faiss.IndexFlatIP(2)
+        index.add(np.eye(2, dtype="float32"))
+        retriever = self.retriever(index, {})
+        retriever.encoder.encode.side_effect = encode
+        router = object.__new__(MultiRetrieverRouter)
+        router.retriever_list = [retriever]
+        router.merge_method = "concat"
+        router.final_topk = 2
+        first = Image.new("L", (1, 1), 3)
+        second = Image.new("L", (1, 1), 4)
+        for queries, ids, scores in (
+            ([first, "text", second], [["1", "0"], ["0", "1"], ["1", "0"]], [[3, 0], [2, 0], [4, 0]]),
+            (["text", second, "text"], [["0", "1"], ["1", "0"], ["0", "1"]], [[2, 0], [4, 0], [2, 0]]),
+        ):
+            for return_score in (False, True):
+                with self.subTest(queries=queries, return_score=return_score):
+                    result = router.batch_search(queries, return_score=return_score)
+                    self.assert_result(result, ids, scores, return_score, batch=True)
 
     def test_flat_index_preserves_valid_results_and_scores(self):
         vectors = {"first": [1, 0], "second": [0, 1]}
