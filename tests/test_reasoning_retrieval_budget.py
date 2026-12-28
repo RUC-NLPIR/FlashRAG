@@ -209,6 +209,33 @@ def test_multiple_queries_use_one_retrieval_round(setup_pipeline):
     assert len(generator.prompts) == 2
 
 
+@pytest.mark.parametrize(
+    "setup_pipeline", [PIPELINES[-1]], indirect=True, ids=["O2SearcherPipeline"]
+)
+@pytest.mark.parametrize(
+    "invalid_search",
+    ["<search></search>", "<search>\n</search>", "<search>capital</search>"],
+)
+def test_search_without_queries_does_not_stop_the_batch(setup_pipeline, invalid_search):
+    pipeline, _, generator, retriever, query, answer = setup_pipeline
+    dataset = Dataset(
+        pipeline.config,
+        data=[
+            {"question": question, "golden_answers": ["Paris"]}
+            for question in ["Invalid?", "Valid?"]
+        ],
+    )
+    generator.responses = [[invalid_search, query], [answer]]
+
+    pipeline.run(dataset)
+
+    assert dataset.pred == ["No valid answer found", "Paris"]
+    assert dataset.finish_reason == ["Query instruction error", "Finished"]
+    assert dataset.retrieved_times == [0, 1]
+    assert retriever.queries == [["capital"]]
+    assert not generator.responses
+
+
 # SimpleDeepSearcher answers are written as \boxed{...}; models routinely put
 # braces inside, e.g. \boxed{\frac{1}{2}} for numeric answers.
 @pytest.mark.parametrize(
