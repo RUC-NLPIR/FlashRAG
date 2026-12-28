@@ -45,8 +45,8 @@ class SKRJudger(BaseJudger):
         self.training_data_path = self.judger_config["training_data_path"]
         self.encoder, self.tokenizer = load_model(model_path=self.model_path, use_fp16=False)
         self.topk = self.judger_config["topk"] if "topk" in self.judger_config else 5
-        self.batch_size = self.judger_config["batch_size"] if "batch_size" in config else 64
-        self.max_length = self.judger_config["max_length"] if "max_length" in config else 128
+        self.batch_size = self.judger_config["batch_size"] if "batch_size" in self.judger_config else 64
+        self.max_length = self.judger_config["max_length"] if "max_length" in self.judger_config else 128
 
         with open(self.training_data_path, "r") as f:
             self.training_data = json.load(f)
