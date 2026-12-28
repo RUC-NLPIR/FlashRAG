@@ -795,12 +795,29 @@ class CountToken(BaseMetric):
         self.tokenizer = tokenizer
         self.is_hf_tokenizer = is_hf_tokenizer
 
-    def calculate_metric(self, data):
-        input_prompts = data.prompt
+    def count_tokens(self, prompt):
+        """Count the tokens in the text of one prompt.
+
+        A prompt is a string, a list of chat messages (OpenAI models) or a list of
+        texts (FiD). Images and the markup around chat messages are not counted.
+        """
+        if isinstance(prompt, (list, tuple)):
+            return sum(self.count_tokens(part) for part in prompt)
+        if isinstance(prompt, dict):
+            return self.count_tokens(prompt.get("content", prompt.get("text")))
+        if not isinstance(prompt, str):
+            return 0
         if self.is_hf_tokenizer:
-            token_counts = [len(self.tokenizer.tokenize(text)) for text in input_prompts]
-        else:
-            token_counts = [len(self.tokenizer.encode(text)) for text in input_prompts]
+            return len(self.tokenizer.tokenize(prompt))
+        # Completion prompts can contain <|endoftext|>, which `encode` refuses by default
+        return len(
+            self.tokenizer.encode(
+                prompt, allowed_special={"<|endoftext|>"}, disallowed_special=()
+            )
+        )
+
+    def calculate_metric(self, data):
+        token_counts = [self.count_tokens(prompt) for prompt in data.prompt]
         avg_tokens = sum(token_counts) / len(token_counts)
 
         return {"avg_input_tokens": avg_tokens}, token_counts
