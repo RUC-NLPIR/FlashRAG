@@ -140,12 +140,17 @@ class Dataset:
         elif dataset_path.endswith('parquet'):
             hf_data = datasets.load_dataset('parquet', data_files=dataset_path, split="train")
             hf_data = hf_data.cast_column('image', datasets.Image())
-            for item in hf_data:
-                item = Item(item)
-                data.append(item)
+            # Iteration decodes images, so select the requested rows first.
+            if self.sample_num is not None:
+                hf_data = hf_data.select(self._sample(range(len(hf_data))))
+            return [Item(item) for item in hf_data]
         else:
             raise NotImplementedError
-        
+
+        return self._sample(data)
+
+    def _sample(self, data):
+        """Sample JSON items or Parquet row indices in the same order."""
         if self.sample_num is not None:
             self.sample_num = int(self.sample_num)
             if self.random_sample:
