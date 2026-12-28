@@ -167,11 +167,18 @@ class ConditionalPipeline(BasicPipeline):
 
         # split dataset based on judge_result
         dataset_split = split_dataset(dataset, judge_result)
-        pos_dataset, neg_dataset = dataset_split[True], dataset_split[False]
 
-        pos_dataset = self.sequential_pipeline.run(pos_dataset, do_eval=False)
-        self.sequential_pipeline.prompt_template = self.zero_shot_templete
-        neg_dataset = self.sequential_pipeline.naive_run(neg_dataset, do_eval=False)
+        # A split is missing if the judger makes the same decision for every question
+        if True in dataset_split:
+            self.sequential_pipeline.run(dataset_split[True], do_eval=False)
+        if False in dataset_split:
+            # Restore the RAG template afterwards, the next run needs it again
+            rag_template = self.sequential_pipeline.prompt_template
+            self.sequential_pipeline.prompt_template = self.zero_shot_templete
+            try:
+                self.sequential_pipeline.naive_run(dataset_split[False], do_eval=False)
+            finally:
+                self.sequential_pipeline.prompt_template = rag_template
 
         # merge datasets into original format
         dataset = merge_dataset(dataset_split, judge_result)
@@ -207,14 +214,14 @@ class AdaptivePipeline(BasicPipeline):
         from flashrag.pipeline import IRCOTPipeline
 
         if norag_template is None:
-            norag_templete = PromptTemplate(
+            norag_template = PromptTemplate(
                 config=config,
                 system_prompt="Answer the question based on your own knowledge. Only give me the answer and do not output any other words.",
                 user_prompt="Question: {question}",
             )
         self.norag_pipeline = SequentialPipeline(
             config,
-            prompt_template=norag_templete,
+            prompt_template=norag_template,
             retriever=retriever,
             generator=generator,
         )
