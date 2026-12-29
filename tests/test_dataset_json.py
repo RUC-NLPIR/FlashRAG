@@ -41,6 +41,25 @@ class TestDatasetJson(unittest.TestCase):
         self.assertEqual(restored[0].metadata, {"source": "合成样本"})
         self.assertEqual(restored[0].choices, ["甲", "乙"])
 
+    def test_nonfinite_metric_scores_are_null_only_in_the_export(self):
+        dataset = Dataset(config=self.config, data=self.records)
+        dataset[0].update_evaluation_score("llm_judge", float("nan"))
+        dataset[0].update_evaluation_score("em", 0.0)
+        dataset[1].update_evaluation_score("llm_judge", np.float32(0.75))
+        dataset[2].update_evaluation_score("custom", np.float32("inf"))
+        dataset[3].update_evaluation_score("custom", -float("inf"))
+
+        for suffix in [".json", ".jsonl"]:
+            with self.subTest(suffix=suffix):
+                self.path = self.path.with_suffix(suffix)
+                dataset.save(str(self.path))
+                restored = self.load()
+                self.assertEqual(restored[0].metric_score, {"llm_judge": None, "em": 0.0})
+                self.assertEqual(restored[1].metric_score, {"llm_judge": 0.75})
+                self.assertIsNone(restored[2].metric_score["custom"])
+                self.assertIsNone(restored[3].metric_score["custom"])
+                self.assertTrue(np.isnan(dataset[0].metric_score["llm_judge"]))
+
     def test_jsonl_save_writes_one_record_per_line(self):
         self.path = self.path.with_suffix(".jsonl")
         self.records[0]["question"] = "第一行\n第二行"

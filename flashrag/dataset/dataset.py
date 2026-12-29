@@ -65,6 +65,13 @@ class Item:
         output = remove_images(self.data)
         output['output'] = remove_images(convert_numpy(self.output))
 
+        # LLMJudge uses NaN for missing ratings. JSON has no non-finite numbers.
+        scores = output['output'].get('metric_score')
+        if isinstance(scores, dict):
+            for name, score in scores.items():
+                if isinstance(score, float) and not np.isfinite(score):
+                    scores[name] = None
+
         # Clean prompt images only in the exported copy.
         if 'prompt' in output['output']:
             output['output']['prompt'] = clean_prompt_image(output['output']['prompt'])
