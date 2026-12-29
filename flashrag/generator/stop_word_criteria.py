@@ -3,7 +3,7 @@ Created by Nestor Demeure.
 This software is released under the Apache License 2.0.
 """
 
-from typing import List
+from typing import List, Union
 import torch
 from transformers import StoppingCriteria, AutoTokenizer
 
@@ -16,24 +16,38 @@ class StopWordCriteria(StoppingCriteria):
     And: https://github.com/outlines-dev/outlines/blob/main/outlines/generate/api.py
     """
 
-    def __init__(self, tokenizer: AutoTokenizer, prompts: List[str], stop_words: List[str] = [], check_every: int = 1):
+    def __init__(
+        self,
+        tokenizer: AutoTokenizer,
+        prompts: Union[List[str], torch.Tensor],
+        stop_words: List[str] = [],
+        check_every: int = 1,
+    ):
         """
         Initializes the StopWordCriteria with the necessary parameters for checking stop words during text generation.
 
         Parameters:
             tokenizer (AutoTokenizer): The tokenizer for encoding prompts and stop words.
-            prompts (List[str]): Initial prompts used for generation, needed to determine where generated text begins.
+            prompts: Tokenized prompt batch after padding and truncation, or a list of unpadded prompts.
             stop_words (List[str]): Words that trigger the stopping of generation when detected.
             check_every (int): Frequency of checking for stop words in the token stream (a performance optimization, use 1 to cut it out).
         """
         super().__init__()
         self.tokenizer = tokenizer
-        self.input_sizes = [self.tokenizer.encode(prompt, return_tensors="pt").size(-1) for prompt in prompts]
+        # Decoder-only generation appends tokens after the full input width, including left padding.
+        self.prompt_width = prompts.size(1) if isinstance(prompts, torch.Tensor) else None
+        self.input_sizes = []
+        if self.prompt_width is None:
+            self.input_sizes = [self.tokenizer.encode(prompt, return_tensors="pt").size(-1) for prompt in prompts]
         self.stop_words = stop_words
         self.max_stop_word_size = max(
             (self.tokenizer.encode(word, return_tensors="pt").size(-1) for word in stop_words), default=0
         )
         self.check_every = check_every
+
+    def _answer_tokens(self, input_ids: torch.LongTensor, row: int) -> torch.LongTensor:
+        start = self.prompt_width if self.prompt_width is not None else self.input_sizes[row]
+        return input_ids[row, start:]
 
     def __call__(self, input_ids: torch.LongTensor, scores: torch.FloatTensor, **kwargs) -> bool:
         """
@@ -56,10 +70,8 @@ class StopWordCriteria(StoppingCriteria):
             return False
 
         for i in range(batch_size):
-            # Calculate starting index for new tokens
-            prompt_size = self.input_sizes[i]
             max_new_tokens = (2 * self.max_stop_word_size) + self.check_every
-            latest_tokens = input_ids[i, prompt_size:][-max_new_tokens:]
+            latest_tokens = self._answer_tokens(input_ids, i)[-max_new_tokens:]
 
             # Check for stop words in the decoded text
             if not any(
@@ -85,8 +97,7 @@ class StopWordCriteria(StoppingCriteria):
 
         for i in range(batch_size):
             # Decode generated tokens to text, excluding the prompt
-            prompt_size = self.input_sizes[i]
-            answer_tokens = input_ids[i, prompt_size:]
+            answer_tokens = self._answer_tokens(input_ids, i)
             answer_text = self.tokenizer.decode(answer_tokens, skip_special_tokens=True)
 
             # Find the first occurrence of any stop word
