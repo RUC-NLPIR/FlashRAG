@@ -660,7 +660,8 @@ class BLEU(BaseMetric):
 
         pred_list = [self.tokenizer(pred) for pred in pred_list]
         golden_answers_list = [
-            [self.tokenizer(ans) for ans in golden_answers] for golden_answers in golden_answers_list
+            [self.tokenizer(answers)] if isinstance(answers, str) else [self.tokenizer(ans) for ans in answers]
+            for answers in golden_answers_list
         ]
         score = compute_bleu(
             reference_corpus=golden_answers_list,

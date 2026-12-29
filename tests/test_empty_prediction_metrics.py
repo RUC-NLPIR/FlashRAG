@@ -176,6 +176,20 @@ class TestChineseRougeCache(unittest.TestCase):
 
 
 class TestBleu(unittest.TestCase):
+    def test_single_string_reference_matches_singleton_list(self):
+        predictions = ["the capital of france is paris", "a train travels west"]
+        alternatives = ["a train travels west", "a train travels east"]
+        mixed = build_data(predictions, [predictions[0], alternatives])
+        listed = build_data(predictions, [[predictions[0]], alternatives])
+
+        for smooth in (False, True):
+            with self.subTest(smooth=smooth):
+                metric = BLEU({"dataset_name": "nq", "metric_setting": {"bleu_smooth": smooth}})
+                result, samples = metric.calculate_metric(mixed)
+                self.assertEqual((result, samples), metric.calculate_metric(listed))
+                self.assertEqual(samples, [1.0, 1.0])
+                self.assertEqual(result["bleu"], 1.0)
+
     def test_empty_prediction_scores_zero(self):
         data = build_data(
             ["the capital of france is paris", ""],
