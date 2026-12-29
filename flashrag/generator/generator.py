@@ -374,21 +374,7 @@ class HFCausalLMGenerator(BaseGenerator):
         generation_params = deepcopy(self.generation_params)
         generation_params.update(params)
 
-        # deal stop params
-        stop_sym = None
-        if "stop" in generation_params:
-            from flashrag.generator.stop_word_criteria import StopWordCriteria
-
-            stop_sym = generation_params.pop("stop")
-            stopping_criteria = [
-                StopWordCriteria(
-                    tokenizer=self.tokenizer,
-                    prompts=input_list,
-                    stop_words=stop_sym,
-                )
-            ]
-            generation_params["stopping_criteria"] = stopping_criteria
-
+        stop_sym = generation_params.pop("stop", None)
         generation_params = resolve_max_tokens(params, generation_params, prioritize_new_tokens=True)
 
         # set eos token for llama
@@ -419,6 +405,12 @@ class HFCausalLMGenerator(BaseGenerator):
                     truncation=True,
                     max_length=self.max_input_len,
                 ).to(self.model.device)
+                if stop_sym is not None:
+                    from flashrag.generator.stop_word_criteria import StopWordCriteria
+
+                    generation_params["stopping_criteria"] = [
+                        StopWordCriteria(tokenizer=self.tokenizer, prompts=inputs["input_ids"], stop_words=stop_sym)
+                    ]
                 outputs = self.model.generate(
                     **inputs,
                     output_scores=True,
