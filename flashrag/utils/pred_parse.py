@@ -42,7 +42,8 @@ def basic_pred_parse(dataset):
 
 def gaokaomm_pred_parse(dataset):
     """
-    Extract choice answer from model output.
+    Extract choices inside the answer block, falling back to the model output
+    when the block is missing or incomplete.
 
     Format of model_output that is expected:
     'single_choice': choice answer should be the last Capital Letter of the model_output, e.g.: "...【答案】 A <eoa>"
@@ -53,16 +54,21 @@ def gaokaomm_pred_parse(dataset):
         model_output = item.pred
         question_type = item.question_type
 
+        # The GAOKAO-MM prompt delimits the answer. Explanations before or
+        # after it can mention other options, even when the block is empty.
+        block = re.search(r'【答案】.*?<eoa>', model_output, re.DOTALL)
+        answer_text = block.group() if block else model_output
+
         if question_type == 'single_choice':
             model_answer = ""
-            temp = re.findall(r'[A-D]', model_output[::-1])
+            temp = re.findall(r'[A-D]', answer_text[::-1])
             if len(temp) != 0:
                 model_answer = temp[0]
 
         elif question_type == 'multiple_choice':
             model_answer = []
             answer = ''
-            content = re.sub(r'\s+', '', model_output)
+            content = re.sub(r'\s+', '', answer_text)
             answer_index = content.find('【答案】')
             # find() is 0 when the marker opens the output. That is still a hit;
             # only -1 means the marker is absent.
