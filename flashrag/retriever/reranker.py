@@ -125,6 +125,9 @@ class BiReranker(BaseReranker):
         )
 
     def get_rerank_scores(self, query_list, doc_list, batch_size):
+        if not any(doc_list):
+            return []
+
         query_emb = []
         for start_idx in range(0, len(query_list), batch_size):
             query_batch = query_list[start_idx : start_idx + batch_size]
@@ -132,19 +135,15 @@ class BiReranker(BaseReranker):
             query_emb.append(batch_emb)
         query_emb = np.concatenate(query_emb, axis=0)
 
-        flat_doc_list = sum(doc_list, [])
-        doc_emb = []
+        # A document batch can span several queries. Score each document
+        # only against its own query, without a full query-by-document matrix.
+        flat_doc_list = [doc for docs in doc_list for doc in docs]
+        query_indices = np.repeat(np.arange(len(query_list)), [len(docs) for docs in doc_list])
+        all_scores = []
         for start_idx in range(0, len(flat_doc_list), batch_size):
             doc_batch = flat_doc_list[start_idx : start_idx + batch_size]
             batch_emb = self.encoder.encode(doc_batch, is_query=False)
-            doc_emb.append(batch_emb)
-        doc_emb = np.concatenate(doc_emb, axis=0)
-
-        scores = query_emb @ doc_emb.T  # K*L
-        all_scores = []
-        score_idx = 0
-        for idx, doc in enumerate(doc_list):
-            all_scores.extend(scores[idx, score_idx : score_idx + len(doc)])
-            score_idx += len(doc)
+            indices = query_indices[start_idx : start_idx + batch_size]
+            all_scores.extend(np.einsum("ij,ij->i", query_emb[indices], batch_emb))
 
         return all_scores
