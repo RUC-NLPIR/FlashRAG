@@ -82,6 +82,36 @@ class TestGAOKAOMMAccuracy(unittest.TestCase):
 
         self.assertEqual(scores, [1.0])
 
+    def test_answer_block_ends_at_eoa(self):
+        outputs = [
+            "【答案】 B <eoa>\nA is incorrect.",
+            "【答案】\nBD <eoa>\nA and C are incorrect.",
+            "【解析】 A or B <eoe>\n【答案】 <eoa>\nB was a guess.",
+        ]
+        dataset = make_dataset(
+            [
+                ("single_choice", ["B"], outputs[0]),
+                ("multiple_choice", ["B", "D"], outputs[1]),
+                ("single_choice", ["B"], outputs[2]),
+            ]
+        )
+        gaokaomm_pred_parse(dataset)
+
+        self.assertEqual(dataset.pred, ["B", "BD", ""])
+        self.assertEqual(dataset.raw_pred, outputs)
+        _, scores = self.metric.calculate_metric(dataset)
+        self.assertEqual(scores, [1.0, 1.0, 0.0])
+
+    def test_answer_without_complete_block_keeps_fallback(self):
+        _, scores = self.score(
+            [
+                ("single_choice", ["C"], "A or B? I choose C"),
+                ("multiple_choice", ["A", "D"], "【答案】 AD"),
+                ("multiple_choice", ["B", "C"], "Final choices: BC"),
+            ]
+        )
+        self.assertEqual(scores, [1.0, 1.0, 1.0])
+
     def test_single_choice_scoring(self):
         _, scores = self.score(
             [
