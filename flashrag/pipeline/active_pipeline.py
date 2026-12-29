@@ -968,6 +968,7 @@ class IRCOTPipeline(BasicPipeline):
             batch_retrieval_results.append(retrieval_result)
             doc2score_batch.append(doc2score)
             id2doc_batch.append(id2doc)
+        final_retrieval_results = list(batch_retrieval_results)
 
         # Start the iterative process
         active_item_ids = list(range(len(items)))  # Track items that need more iterations
@@ -1028,12 +1029,14 @@ class IRCOTPipeline(BasicPipeline):
                     sorted_doc_score = sorted(doc2score_batch[item_id].items(), key=lambda x: x[1], reverse=False)
                     sorted_doc_id = [t[0] for t in sorted_doc_score]
                     batch_retrieval_results[item_id] = [id2doc_batch[item_id][id] for id in sorted_doc_id]
+                    # The prompt gets the best document last, but the metrics expect it first
+                    final_retrieval_results[item_id] = batch_retrieval_results[item_id][::-1]
 
             iter_num += 1
 
         # Final update for each item in the batch
         for item_id, item in enumerate(items):
-            item.update_output('retrieval_result', batch_retrieval_results[item_id])
+            item.update_output('retrieval_result', final_retrieval_results[item_id])
             item.update_output('pred', ' '.join(batch_thoughts[item_id]))
 
     def run(self, dataset, do_eval=True, pred_process_fun=ircot_pred_parse):
