@@ -62,6 +62,25 @@ class TestRetrieverCache(unittest.TestCase):
                 saved = json.loads(self.cache_path.read_text())
                 self.assertEqual(saved[query], docs)
 
+    def test_smaller_cache_hit_preserves_larger_search(self):
+        retriever = self.retriever(save_cache=True)
+        self.assertEqual(retriever.search("cached", num=1), self.docs[:1])
+        self.assertEqual(retriever.search("cached", num=2, return_score=True), (self.docs, [0.8, 0.5]))
+
+    def test_mixed_batch_saves_misses_without_truncating_hits(self):
+        retriever = self.retriever(save_cache=True)
+        new_doc = {"id": "3", "contents": "Another document"}
+        with patch.object(retriever, "_batch_search", return_value=([[new_doc]], [[0.7]])) as search:
+            docs, scores = retriever.batch_search(["cached", "missing"], num=1, return_score=True)
+        search.assert_called_once_with(query=["missing"], num=1, return_score=True)
+        self.assertEqual(docs[0], self.docs[:1])
+        self.assertEqual(scores, [[0.8], [0.7]])
+
+        retriever._save_cache()
+        saved = json.loads(self.cache_path.read_text())
+        self.assertEqual(saved["missing"], [{**new_doc, "score": 0.7}])
+        self.assertEqual(saved["cached"], self.docs)
+
     def test_single_search_with_no_cached_results(self):
         for return_score in [False, True]:
             with self.subTest(return_score=return_score):
