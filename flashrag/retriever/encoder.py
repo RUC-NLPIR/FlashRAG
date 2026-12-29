@@ -67,7 +67,9 @@ class Encoder:
         return query_emb
 
     @torch.inference_mode()
-    def encode(self, query_list: List[str], batch_size=64, is_query=True) -> np.ndarray:
+    def encode(self, query_list: Union[List[str], str], batch_size=64, is_query=True) -> np.ndarray:
+        if isinstance(query_list, str):
+            query_list = [query_list]
         query_emb = []
         for i in tqdm(range(0, len(query_list), batch_size), desc="Encoding process: ", disable=self.silent):
             query_emb.append(self.single_batch_encode(query_list[i : i + batch_size], is_query))
