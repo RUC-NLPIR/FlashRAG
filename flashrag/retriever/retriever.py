@@ -257,13 +257,14 @@ class BM25Retriever(BaseTextRetriever):
             is_zh = judge_zh(self.corpus[0]["contents"])
 
             self.searcher = bm25s.BM25.load(self.index_path, mmap=True, load_corpus=False)
+            # queries need the same stemming as the index
+            self.stemmer = None if is_zh else Stemmer.Stemmer("english")
             if is_zh:
                 self.tokenizer = bm25s.tokenization.Tokenizer(stopwords="zh")
                 self.tokenizer.load_stopwords(self.index_path)
                 self.tokenizer.load_vocab(self.index_path)
             else:
-                stemmer = Stemmer.Stemmer("english")
-                self.tokenizer = bm25s.tokenization.Tokenizer(stopwords="en", stemmer=stemmer)
+                self.tokenizer = bm25s.tokenization.Tokenizer(stopwords="en", stemmer=self.stemmer)
                 self.tokenizer.load_stopwords(self.index_path)
                 self.tokenizer.load_vocab(self.index_path)
 
@@ -314,7 +315,7 @@ class BM25Retriever(BaseTextRetriever):
             import bm25s
 
             # query_tokens = self.tokenizer.tokenize([query], return_as="tuple", update_vocab=False)
-            query_tokens = bm25s.tokenize([query])
+            query_tokens = bm25s.tokenize([query], stemmer=self.stemmer)
             results, scores = self.searcher.retrieve(query_tokens, k=num)
             results = list(results[0])
             scores = list(scores[0])
@@ -339,7 +340,7 @@ class BM25Retriever(BaseTextRetriever):
             import bm25s
 
             # query_tokens = self.tokenizer.tokenize(query, return_as="tuple", update_vocab=False)
-            query_tokens = bm25s.tokenize(query)
+            query_tokens = bm25s.tokenize(query, stemmer=self.stemmer)
             results, scores = self.searcher.retrieve(query_tokens, k=num)
         else:
             assert False, "Invalid bm25 backend!"
