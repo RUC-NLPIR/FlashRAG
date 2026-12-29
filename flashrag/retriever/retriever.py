@@ -84,6 +84,9 @@ def cache_manager(func):
                     save_results = [save_results]
                     save_scores = [save_scores]
             for new_query, doc_items, doc_scores in zip(query, save_results, save_scores):
+                # A cache hit may only contain the requested prefix of a longer entry.
+                if self.use_cache and len(self.cache.get(new_query, [])) > len(doc_items):
+                    continue
                 for item, score in zip(doc_items, doc_scores):
                     item["score"] = score
                 self.cache[new_query] = doc_items
