@@ -223,6 +223,7 @@ class SelfRAGPipeline(BasicPipeline):
         ut_score_dict = {}
         overall_scores = {}
         results = {}
+        final_preds = []
         for p_idx, pred in enumerate(preds):
             pred_token_ids = pred.outputs[0].token_ids
             pred_text = pred.outputs[0].text
@@ -303,46 +304,45 @@ class SelfRAGPipeline(BasicPipeline):
             }
             results["retrieval_{}".format(p_idx)] = {"pred": pred_text, "score": final_score}
 
-        # modify and add do retrieve tokens (only used in long-form generation)
-        final_preds = []
-        if "[No Retrieval]" in pred_text:
-            ret_token_appear_indices = []
-            substrings = pred_text.split("[No Retrieval]")
+            # modify and add do retrieve tokens (only used in long-form generation)
+            if "[No Retrieval]" in pred_text:
+                ret_token_appear_indices = []
+                substrings = pred_text.split("[No Retrieval]")
 
-            for tok_idx, tok in enumerate(pred_token_ids):
-                if tok == self.ret_tokens["[No Retrieval]"]:
-                    ret_token_appear_indices.append(tok_idx)
+                for tok_idx, tok in enumerate(pred_token_ids):
+                    if tok == self.ret_tokens["[No Retrieval]"]:
+                        ret_token_appear_indices.append(tok_idx)
 
-            ret_token_score_dict = {}
-            retrieval_remap = {}
-            for order, idx in enumerate(ret_token_appear_indices):
-                ret_token_score_dict.setdefault(order, {})
-                for tok, tok_id in self.ret_tokens.items():
-                    prob = pred_log_probs[idx][tok_id].logprob if tok_id in pred_log_probs[idx] else -100
-                    ret_token_score_dict[order][tok] = np.exp(prob)
-                if ret_token_score_dict[order]["[Retrieval]"] + ret_token_score_dict[order]["[No Retrieval]"] != 0.0:
-                    do_retrieve = (
-                        ret_token_score_dict[order]["[Retrieval]"]
-                        + ret_token_score_dict[order]["[Continue to Use Evidence]"]
-                    ) / (
-                        ret_token_score_dict[order]["[Retrieval]"] + ret_token_score_dict[order]["[No Retrieval]"]
-                    ) > self.threshold
-                else:
-                    do_retrieve = 0.0
-                if do_retrieve > self.threshold:
-                    retrieval_remap[order] = True
-                else:
-                    retrieval_remap[order] = False
-            processed_pred = ""
-            for substr_i, substring in enumerate(substrings):
-                if substr_i in retrieval_remap and retrieval_remap[substr_i] is True:
-                    processed_pred += substring + "[Retrieval]"
-                else:
-                    processed_pred += substring + "[No Retrieval]"
-            pred_text = processed_pred
-            final_preds.append(pred_text)
-        else:
-            final_preds.append(pred_text)
+                ret_token_score_dict = {}
+                retrieval_remap = {}
+                for order, idx in enumerate(ret_token_appear_indices):
+                    ret_token_score_dict.setdefault(order, {})
+                    for tok, tok_id in self.ret_tokens.items():
+                        prob = pred_log_probs[idx][tok_id].logprob if tok_id in pred_log_probs[idx] else -100
+                        ret_token_score_dict[order][tok] = np.exp(prob)
+                    if ret_token_score_dict[order]["[Retrieval]"] + ret_token_score_dict[order]["[No Retrieval]"] != 0.0:
+                        do_retrieve = (
+                            ret_token_score_dict[order]["[Retrieval]"]
+                            + ret_token_score_dict[order]["[Continue to Use Evidence]"]
+                        ) / (
+                            ret_token_score_dict[order]["[Retrieval]"] + ret_token_score_dict[order]["[No Retrieval]"]
+                        ) > self.threshold
+                    else:
+                        do_retrieve = 0.0
+                    if do_retrieve > self.threshold:
+                        retrieval_remap[order] = True
+                    else:
+                        retrieval_remap[order] = False
+                processed_pred = ""
+                for substr_i, substring in enumerate(substrings):
+                    if substr_i in retrieval_remap and retrieval_remap[substr_i] is True:
+                        processed_pred += substring + "[Retrieval]"
+                    else:
+                        processed_pred += substring + "[No Retrieval]"
+                pred_text = processed_pred
+                final_preds.append(pred_text)
+            else:
+                final_preds.append(pred_text)
 
         scores = [overall_scores[p_idx]["final_score"] for p_idx in overall_scores]
 
