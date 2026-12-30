@@ -50,6 +50,9 @@ class TestLLMJudge(unittest.TestCase):
         for reply in [
             "I cannot rate this answer.",
             "Feedback:::\nTotal rating: N/A",
+            "I cannot give a rating on a 0 to 10 scale.",
+            "Total rating: N/A\nThe answer cited 3 sources.",
+            "Total rating: not rated (scale 0-10)",
             "",
         ]:
             with self.subTest(reply=reply):
@@ -60,6 +63,10 @@ class TestLLMJudge(unittest.TestCase):
             "Total rating: 85",
             "Total rating: 12/10",
             "Total rating: -3",
+            "Total rating: −3",
+            "Total rating: 1e2",
+            "Total rating: 8.2.3",
+            "Total rating: 2e",
         ]:
             with self.subTest(reply=reply):
                 self.assertTrue(math.isnan(LLMJudge.extract_judge_score(reply)))
@@ -68,6 +75,33 @@ class TestLLMJudge(unittest.TestCase):
         self.assertEqual(LLMJudge.extract_judge_score("Total rating: 0"), 0.0)
         self.assertEqual(LLMJudge.extract_judge_score("Total rating: 10"), 10.0)
         self.assertEqual(LLMJudge.extract_judge_score("Total rating: 8/10"), 8.0)
+
+    def test_extract_judge_score_reads_complete_decimal(self):
+        for reply, expected in [
+            ("Total rating: .5", 0.5),
+            ("Total rating: 1e-1", 0.1),
+            ("Total rating: **7.5**", 7.5),
+            ("Total rating: 7.5. Additional feedback.", 7.5),
+            ("7.5", 7.5),
+            ("Total rating: 8/10", 8.0),
+        ]:
+            with self.subTest(reply=reply):
+                self.assertAlmostEqual(LLMJudge.extract_judge_score(reply), expected)
+
+    def test_calculate_metric_excludes_refusals_containing_numbers(self):
+        judge = LLMJudge.__new__(LLMJudge)
+        judge.llm_pipeline = FakePipeline([8, "N/A (scale 0-10)", ".5"])
+        data = SimpleNamespace(
+            question=["q0", "q1", "q2"], pred=["a0", "a1", "a2"]
+        )
+
+        with self.assertWarnsRegex(UserWarning, "1 of 3 judge replies"):
+            metric, sample_scores = judge.calculate_metric(data)
+
+        self.assertEqual(sample_scores[0], 0.8)
+        self.assertTrue(math.isnan(sample_scores[1]))
+        self.assertEqual(sample_scores[2], 0.05)
+        self.assertAlmostEqual(metric["llm_judge_score"], 0.425)
 
     def test_calculate_metric_leaves_judge_failures_out_of_the_mean(self):
         judge = LLMJudge.__new__(LLMJudge)

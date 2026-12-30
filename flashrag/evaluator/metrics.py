@@ -736,10 +736,19 @@ class LLMJudge(BaseMetric):
             rating = answer.split(split_str)[1]
         else:
             rating = answer
-        match = re.search(r"-?\d+(?:\.\d+)?", rating)
+        # A refusal can mention the scale or cite numbered evidence. Only a
+        # number at the start of the rating field is a score; don't search
+        # its explanation for another number. Match the whole numeric token
+        # (including leading-dot decimals, exponents and the Unicode minus)
+        # so an invalid or out-of-range value cannot become an in-range one.
+        match = re.match(
+            r"\s*(?:\*\*)?([+\-−]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+\-−]?\d+)?)"
+            r"(?=$|[\s/*,;:!?)]|\.(?![\d.]))",
+            rating,
+        )
         if match is None:
             return float("nan")
-        value = float(match.group())
+        value = float(match.group(1).replace("−", "-"))
         if not 0 <= value <= 10:
             return float("nan")
         return value
