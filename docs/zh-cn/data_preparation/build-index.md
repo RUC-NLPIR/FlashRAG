@@ -68,6 +68,9 @@ python -m flashrag.retriever.index_builder \
     --save_dir indexes/ 
 ```
 
+> [!NOTE]
+> 中文文本按相邻两个字符（bigram）切分后建立索引。如果中文的 BM25s 索引是用旧版本构建的，需要重新构建。
+
 #### 使用 Pyserini 构建索引
 
 ```bash

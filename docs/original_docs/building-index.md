@@ -76,6 +76,8 @@ python -m flashrag.retriever.index_builder \
     --save_dir indexes/ 
 ```
 
+Chinese text is indexed as pairs of neighbouring characters. If you built a Chinese BM25s index with an older version, rebuild it.
+
 ##### Use Pyserini to build index
 
 ```bash
