@@ -86,6 +86,30 @@ class TestMultiModalRetriever(unittest.TestCase):
                     result = router.batch_search(queries, return_score=return_score)
                     self.assert_result(result, ids, scores, return_score, batch=True)
 
+    def test_router_keeps_reranking_after_image_batches(self):
+        image = Image.new("L", (1, 1))
+        retriever = Mock(spec=MultiModalRetriever, retrieval_method="clip", corpus_path=None)
+        retriever.batch_search.side_effect = lambda query, **kwargs: (
+            [[{"id": "a", "text": "first"}, {"id": "b", "text": "second"}] for _ in query],
+            [[0.8, 0.2] for _ in query],
+        )
+        for queries in ([image], ["text", image]):
+            with self.subTest(queries=queries):
+                router = object.__new__(MultiRetrieverRouter)
+                router.retriever_list = [retriever]
+                router.merge_method = "rerank"
+                router.final_topk = 1
+                router.reranker = Mock()
+                router.reranker.rerank.return_value = ([[{"id": "b"}]], [[0.9]])
+
+                with self.assertWarnsRegex(UserWarning, "concat"):
+                    result = router.batch_search(queries, return_score=True)
+                self.assert_result(result, [["a", "b"]] * len(queries), [[0.8, 0.2]] * len(queries), True, True)
+                router.reranker.rerank.assert_not_called()
+
+                result = router.batch_search(["text"], return_score=True)
+                self.assert_result(result, [["b"]], [[0.9]], True, batch=True)
+
     def test_flat_index_preserves_valid_results_and_scores(self):
         vectors = {"first": [1, 0], "second": [0, 1]}
         for index_class in [faiss.IndexFlatIP, faiss.IndexFlatL2]:

@@ -867,16 +867,21 @@ class MultiRetrieverRouter:
         else:
             self._retriever_list = self.retriever_list
         query_type_list = [judge_image(q) for q in query]
+        batch_router = self
+        if self.merge_method == "rerank" and any(query_type_list):
+            scope = "all" if all(query_type_list) else "some"
+            warnings.warn(f"merge_method is rerank, but {scope} query is image, use default method `concat` instead")
+            # Share the loaded retrievers, but keep the fallback local to this batch.
+            batch_router = copy.copy(self)
+            batch_router.merge_method = "concat"
+
         if all(query_type_list):
             # all query is image
-            if self.merge_method == "rerank":
-                warnings.warn("merge_method is rerank, but all query is image, use default method `concat` instead")
-                self.merge_method = "concat"
             retriever_list = [
                 retriever for retriever in self._retriever_list if isinstance(retriever, MultiModalRetriever)
             ]
 
-            return self._search_or_batch_search(
+            return batch_router._search_or_batch_search(
                 query, target_modal, num, return_score, method="batch_search", retriever_list=retriever_list
             )
         elif all([not t for t in query_type_list]):
@@ -891,13 +896,10 @@ class MultiRetrieverRouter:
             )
         else:
             # query list is the mix of image and text
-            if self.merge_method == "rerank":
-                warnings.warn("merge_method is rerank, but some query is image, use default method `concat` instead")
-                self.merge_method = "concat"
             image_query_list = [q for q, is_image in zip(query, query_type_list) if is_image]
             text_query_list = [q for q, is_image in zip(query, query_type_list) if not is_image]
 
-            text_output = self._search_or_batch_search(
+            text_output = batch_router._search_or_batch_search(
                 text_query_list,
                 target_modal,
                 num,
@@ -908,7 +910,7 @@ class MultiRetrieverRouter:
             retriever_list = [
                 retriever for retriever in self._retriever_list if isinstance(retriever, MultiModalRetriever)
             ]
-            image_output = self._search_or_batch_search(
+            image_output = batch_router._search_or_batch_search(
                 image_query_list, target_modal, num, return_score, method="batch_search", retriever_list=retriever_list
             )
 
