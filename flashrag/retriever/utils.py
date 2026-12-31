@@ -39,6 +39,36 @@ def judge_zh(input_str: str):
     #return bool(re.search(r'[\u4e00-\u9fff]', input_str))
 
 
+# Default token pattern of bm25s: words of two or more characters.
+BM25S_TOKEN_PATTERN = r"(?u)\b\w\w+\b"
+# Chinese has no spaces between words, so a run of Chinese characters is split into overlapping pairs:
+# "北京大学" -> "北京", "京大", "大学". A character standing alone is kept, other words are matched as above.
+_HAN = r"\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003ffff"
+BM25S_ZH_TOKEN_PATTERN = (
+    rf"(?=([{_HAN}]{{2}}|(?<![{_HAN}])[{_HAN}]|(?<![^\W{_HAN}])[^\W{_HAN}]{{2,}}))"
+)
+BM25S_TOKEN_PATTERN_FILE = "token_pattern.json"
+
+
+def save_bm25s_token_pattern(index_path: str, token_pattern: str):
+    with open(os.path.join(index_path, BM25S_TOKEN_PATTERN_FILE), "w", encoding="utf-8") as f:
+        json.dump({"token_pattern": token_pattern}, f)
+
+
+def load_bm25s_token_pattern(index_path: str, is_zh: bool = False) -> str:
+    """Load the pattern that the index was built with, so that queries are split like the documents."""
+    pattern_path = os.path.join(index_path, BM25S_TOKEN_PATTERN_FILE)
+    if os.path.exists(pattern_path):
+        with open(pattern_path, "r", encoding="utf-8") as f:
+            return json.load(f)["token_pattern"]
+    if is_zh:
+        warnings.warn(
+            f"The bm25s index in {index_path} was built by an older version that does not split Chinese text, "
+            "so most Chinese queries will find nothing. Please rebuild the index."
+        )
+    return BM25S_TOKEN_PATTERN
+
+
 def convert_numpy(obj: Union[Dict, list, np.ndarray, np.generic]) -> Any:
     """Recursively convert numpy objects in nested dictionaries or lists to native Python types."""
     if isinstance(obj, dict):

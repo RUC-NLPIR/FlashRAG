@@ -13,7 +13,7 @@ import copy
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from flashrag.utils import get_reranker, get_device
-from flashrag.retriever.utils import load_corpus, load_docs, convert_numpy, judge_image, judge_zh
+from flashrag.retriever.utils import load_corpus, load_docs, convert_numpy, judge_image, judge_zh, load_bm25s_token_pattern
 from flashrag.retriever.encoder import Encoder, STEncoder, ClipEncoder
 import torch
 
@@ -255,10 +255,11 @@ class BM25Retriever(BaseTextRetriever):
 
             self.corpus = load_corpus(self.corpus_path)
             is_zh = judge_zh(self.corpus[0]["contents"])
+            self.token_pattern = load_bm25s_token_pattern(self.index_path, is_zh)
 
             self.searcher = bm25s.BM25.load(self.index_path, mmap=True, load_corpus=False)
             if is_zh:
-                self.tokenizer = bm25s.tokenization.Tokenizer(stopwords="zh")
+                self.tokenizer = bm25s.tokenization.Tokenizer(splitter=self.token_pattern, stopwords="zh")
                 self.tokenizer.load_stopwords(self.index_path)
                 self.tokenizer.load_vocab(self.index_path)
             else:
@@ -314,7 +315,7 @@ class BM25Retriever(BaseTextRetriever):
             import bm25s
 
             # query_tokens = self.tokenizer.tokenize([query], return_as="tuple", update_vocab=False)
-            query_tokens = bm25s.tokenize([query])
+            query_tokens = bm25s.tokenize([query], token_pattern=self.token_pattern)
             results, scores = self.searcher.retrieve(query_tokens, k=num)
             results = list(results[0])
             scores = list(scores[0])
@@ -339,7 +340,7 @@ class BM25Retriever(BaseTextRetriever):
             import bm25s
 
             # query_tokens = self.tokenizer.tokenize(query, return_as="tuple", update_vocab=False)
-            query_tokens = bm25s.tokenize(query)
+            query_tokens = bm25s.tokenize(query, token_pattern=self.token_pattern)
             results, scores = self.searcher.retrieve(query_tokens, k=num)
         else:
             assert False, "Invalid bm25 backend!"

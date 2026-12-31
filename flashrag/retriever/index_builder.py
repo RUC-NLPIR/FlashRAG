@@ -14,6 +14,7 @@ import datasets
 import torch
 from tqdm import tqdm
 from flashrag.retriever.utils import load_model, load_corpus, pooling, set_default_instruction, judge_zh
+from flashrag.retriever.utils import BM25S_TOKEN_PATTERN, BM25S_ZH_TOKEN_PATTERN, save_bm25s_token_pattern
 from transformers import AutoTokenizer, AutoModelForMaskedLM
 
 import os
@@ -447,10 +448,10 @@ class Index_Builder:
         os.makedirs(self.save_dir, exist_ok=True)
 
         corpus = load_corpus(self.corpus_path)
-        # TODO: BM25s not support chinese well
         is_zh = judge_zh(corpus[0]['contents'])
+        token_pattern = BM25S_ZH_TOKEN_PATTERN if is_zh else BM25S_TOKEN_PATTERN
         if is_zh:
-            tokenizer = bm25s.tokenization.Tokenizer(stopwords='zh')
+            tokenizer = bm25s.tokenization.Tokenizer(splitter=token_pattern, stopwords='zh')
         else:
             stemmer = Stemmer.Stemmer("english")
             tokenizer = bm25s.tokenization.Tokenizer(stopwords='en', stemmer=stemmer)
@@ -462,6 +463,7 @@ class Index_Builder:
         retriever.save(self.save_dir, corpus=None)
         tokenizer.save_vocab(self.save_dir)
         tokenizer.save_stopwords(self.save_dir)
+        save_bm25s_token_pattern(self.save_dir, token_pattern)
 
         print("Finish!")
 
