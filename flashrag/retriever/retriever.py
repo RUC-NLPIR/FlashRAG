@@ -505,6 +505,16 @@ class MultiModalRetriever(BaseRetriever):
             else:
                 return "text"
 
+    @staticmethod
+    def _load_image(query):
+        if not isinstance(query, str):
+            return query
+        from PIL import Image
+
+        if os.path.exists(query):
+            return Image.open(query)
+        return Image.open(requests.get(query, stream=True).raw)
+
     def _search(self, query, target_modal: str = "text", num: int = None, return_score=False):
         if num is None:
             num = self.topk
@@ -513,15 +523,8 @@ class MultiModalRetriever(BaseRetriever):
         query_modal = (
             self._judge_input_modal(query) if not isinstance(query, list) else self._judge_input_modal(query[0])
         )
-        if query_modal == "image" and isinstance(query, str):
-            from PIL import Image
-
-            if os.path.exists(query):
-                query = Image.open(query)
-            else:
-                import requests
-
-                query = Image.open(requests.get(query, stream=True).raw)
+        if query_modal == "image":
+            query = self._load_image(query)
 
         query_emb = self.encoder.encode(query, modal=query_modal)
 
@@ -543,20 +546,14 @@ class MultiModalRetriever(BaseRetriever):
         assert target_modal in ["image", "text"]
 
         query_modal = self._judge_input_modal(query[0])
-        if query_modal == "image" and isinstance(query[0], str):
-            from PIL import Image
-            import requests
-
-            if os.path.exists(query[0]):
-                query = [Image.open(q) for q in query]
-            else:
-                query = [Image.open(requests.get(q, stream=True).raw) for q in query]
 
         results = []
         scores = []
 
         for start_idx in tqdm(range(0, len(query), batch_size), desc="Retrieval process: ", disable=self.silent):
             query_batch = query[start_idx : start_idx + batch_size]
+            if query_modal == "image":
+                query_batch = [self._load_image(image) for image in query_batch]
             batch_emb = self.encoder.encode(query_batch, modal=query_modal)
             batch_scores, batch_idxs = self.index_dict[target_modal].search(batch_emb, k=num)
 
