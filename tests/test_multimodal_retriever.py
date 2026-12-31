@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -60,6 +61,30 @@ class TestMultiModalRetriever(unittest.TestCase):
         self.assertEqual([[doc["id"] for doc in row] for row in docs], expected_ids)
         if return_score:
             self.assertEqual(scores, expected_scores)
+
+    def test_image_batch_loads_each_source_independently(self):
+        def encode(images, modal):
+            self.assertEqual(modal, "image")
+            return np.asarray([image.getpixel((0, 0)) for image in images], dtype="float32")
+
+        index = faiss.IndexFlatIP(3)
+        index.add(np.eye(3, dtype="float32"))
+        retriever = self.retriever(index, {}, batch_size=2)
+        retriever.encoder.encode.side_effect = encode
+        path = str(self.root / "local.png")
+        Image.new("RGB", (1, 1), (3, 0, 0)).save(path)
+        image = Image.new("RGB", (1, 1), (0, 4, 0))
+        url = "https://example.org/remote.png"
+        remote = BytesIO()
+        Image.new("RGB", (1, 1), (0, 0, 5)).save(remote, "PNG")
+
+        for order in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+            queries = [(path, image, url)[idx] for idx in order]
+            response = Mock(raw=BytesIO(remote.getvalue()))
+            with self.subTest(order=order), patch("requests.get", return_value=response) as get:
+                result = retriever.batch_search(queries, num=1, return_score=True)
+                self.assert_result(result, [[str(idx)] for idx in order], [[idx + 3] for idx in order], True, True)
+                get.assert_called_once_with(url, stream=True)
 
     def test_router_preserves_mixed_query_order_and_scores(self):
         def encode(queries, modal):
