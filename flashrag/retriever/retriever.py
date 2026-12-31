@@ -676,6 +676,8 @@ class MultiRetrieverRouter:
             result = self.add_source(result, retriever)
             return result, score
 
+        successful_retrievers = []
+        last_error = None
         with ThreadPoolExecutor(max_workers=4) as executor:
             future_to_retriever = {
                 executor.submit(process_retriever, retriever): retriever for retriever in retriever_list
@@ -685,12 +687,22 @@ class MultiRetrieverRouter:
             for future, retriever in future_to_retriever.items():
                 try:
                     result, score = future.result()
-                    result_list.extend(result)
-                    if score is not None:
-                        score_list.extend(score)
                 except Exception as e:
+                    last_error = e
                     print(f"Error processing retriever {retriever}: {e}")
-        result_list, score_list = self.reorder(result_list, score_list, retriever_list)
+                    continue
+                successful_retrievers.append(retriever)
+                result_list.extend(result)
+                if score is not None:
+                    score_list.extend(score)
+
+        if not successful_retrievers and last_error is not None:
+            raise RuntimeError("All retrievers failed") from last_error
+        if not result_list:
+            return ([], []) if return_score else []
+
+        # Each successful retriever contributes one batch of query rows.
+        result_list, score_list = self.reorder(result_list, score_list, successful_retrievers)
         result_list, score_list = self.post_process_result(query, result_list, score_list, num)
         if return_score:
             return result_list, score_list
