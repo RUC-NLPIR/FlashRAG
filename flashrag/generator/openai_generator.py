@@ -28,8 +28,10 @@ class OpenaiGenerator:
         
         # load openai client
         if "api_type" in self.openai_setting and self.openai_setting["api_type"] == "azure":
-            del self.openai_setting["api_type"]
-            self.client = AsyncAzureOpenAI(**self.openai_setting)
+            # Copy the settings so the caller's config can be reused.
+            azure_setting = dict(self.openai_setting)
+            del azure_setting["api_type"]
+            self.client = AsyncAzureOpenAI(**azure_setting)
         else:
             self.client = AsyncOpenAI(**self.openai_setting)
         try:
