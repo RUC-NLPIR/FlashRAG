@@ -224,6 +224,9 @@ class PromptTemplate:
             title = content.split("\n")[0]
             text = "\n".join(content.split("\n")[1:])
             if self.reference_template is not None:
+                # Documents without a newline have no separate title line.
+                if "\n" not in content:
+                    text = content
                 format_reference += self.reference_template.format(idx=idx, title=title, text=text)
             else:
                 format_reference += f"Doc {idx+1}(Title: {title}) {text}\n"

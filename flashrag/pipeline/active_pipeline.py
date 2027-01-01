@@ -826,8 +826,7 @@ class SelfAskPipeline(BasicPipeline):
         format_reference = ""
         for idx, doc_item in enumerate(retrieval_result):
             content = doc_item["contents"]
-            title = content.split("\n")[0]
-            text = "\n".join(content.split("\n")[1:])
+            text = content.split("\n", 1)[-1]
             format_reference += f"Context{idx+1}: {text}\n"
 
         return format_reference
