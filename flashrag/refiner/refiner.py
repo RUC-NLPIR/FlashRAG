@@ -163,7 +163,7 @@ class ExtractiveRefiner(BaseRefiner):
         # only use text
         retrieval_results = dataset.retrieval_result
         retrieval_results = [
-            ["\n".join(doc_item["contents"].split("\n")[1:]) for doc_item in item_result]
+            [doc_item["contents"].split("\n", 1)[-1] for doc_item in item_result]
             for item_result in retrieval_results
         ]
 
@@ -228,7 +228,7 @@ class AbstractiveRecompRefiner(BaseRefiner):
         # only use text
         retrieval_results = dataset.retrieval_result
         retrieval_results = [
-            ["\n".join(doc_item["contents"].split("\n")[1:]) for doc_item in item_result]
+            [doc_item["contents"].split("\n", 1)[-1] for doc_item in item_result]
             for item_result in retrieval_results
         ]
 
