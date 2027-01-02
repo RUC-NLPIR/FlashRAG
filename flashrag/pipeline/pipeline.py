@@ -64,7 +64,7 @@ class SequentialPipeline(BasicPipeline):
         self.use_fid = config["use_fid"]
 
         if config["refiner_name"] is not None:
-            self.refiner = get_refiner(config, self.retriever, self.generator)
+            self.refiner = get_refiner(config, self.retriever, self.generator, prompt_template=self.prompt_template)
         else:
             self.refiner = None
 

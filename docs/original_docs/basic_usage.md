@@ -43,6 +43,28 @@ The `search` and `batch_search` functions of the retriever implement three addit
 - **Save retrieval results**: If `save_retrieval_cache` is set to True, the retriever will save the retrieval results for each query as a cache, making it easy to use the cache directly next time.
 - **Rerank**: If `use_reranker=True`, the `search` function will integrate reranking to further sort the retrieval results.
 
+## Self-prompting refiner
+
+To try the self-prompting baseline from [Knowing When to Stop](https://arxiv.org/html/2502.01025v4#A4.SS1),
+add these settings to an existing text `SequentialPipeline` configuration.
+
+```yaml
+refiner_name: self-prompting
+use_fid: false
+```
+
+The refiner reuses the generator and requires no training or probe weights. It adapts
+the [reference example](https://github.com/ruoyuxie/when-to-stop/blob/examples-v1/examples/self_prompting.py)
+by adding one whole document at a time in retrieval order. Only an exact `[[YES]]`
+after trimming whitespace stops the checks. A `[[NO]]` or an unexpected reply adds the
+next document. The pipeline asks for the answer once, in a fresh prompt.
+
+Inspect `item.self_prompting_checks` for the replies and `item.refine_result` for the
+selected context. With five documents, a question needs at most four extra checks
+of up to eight output tokens each. With zero or one document it needs none.
+The model can stop before seeing the evidence. Each check also reads the growing
+prefix again, so a shorter final prompt can still cost more overall.
+
 ## Generator
 
 

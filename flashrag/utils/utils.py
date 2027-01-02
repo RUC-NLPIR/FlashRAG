@@ -119,7 +119,7 @@ def get_judger(config):
         assert False, "No implementation!"
 
 
-def get_refiner(config, retriever=None, generator=None):
+def get_refiner(config, retriever=None, generator=None, prompt_template=None):
     # 预定义默认路径字典
     DEFAULT_PATH_DICT = {
         "recomp_abstractive_nq": "fangyuan/nq_abstractive_compressor",
@@ -129,6 +129,9 @@ def get_refiner(config, retriever=None, generator=None):
     REFINER_MODULE = importlib.import_module("flashrag.refiner")
 
     refiner_name = config["refiner_name"]
+    if refiner_name == "self-prompting":
+        return REFINER_MODULE.SelfPromptingRefiner(config, generator, prompt_template)
+
     refiner_path = (
         config["refiner_model_path"]
         if config["refiner_model_path"] is not None
