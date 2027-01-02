@@ -1,5 +1,6 @@
 from typing import List
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+from flashrag.prompt import PromptTemplate
 from flashrag.retriever.encoder import Encoder
 from tqdm import tqdm
 import re
@@ -29,6 +30,59 @@ class BaseRefiner:
 
     def batch_run(self, dataset, batch_size=None) -> List[str]:
         return [self.run(item) for item in dataset]
+
+
+class SelfPromptingRefiner(BaseRefiner):
+    """Self-prompting baseline from Knowing When to Stop, checking whole documents in retrieval order."""
+
+    def __init__(self, config, generator=None, prompt_template=None):
+        super().__init__(config)
+        if "use_fid" in config and config["use_fid"]:
+            raise ValueError("Self-prompting requires use_fid=False because FiD reads the original documents.")
+        if generator is None:
+            from flashrag.utils import get_generator
+
+            generator = get_generator(config)
+        self.generator = generator
+        self.prompt_template = prompt_template if prompt_template is not None else PromptTemplate(config)
+
+    def _check_prompt(self, item, count):
+        reference = self.prompt_template.format_reference(item.retrieval_result[:count])
+        content = (
+            "Can you answer the question using only the documents below?\n\n"
+            f"Question: {item.question}\n\nDocuments:\n{reference}\n"
+            "Reply with only [[YES]] if you have enough information or [[NO]] if you need more."
+        )
+        return self.prompt_template.get_string(messages=[{"role": "user", "content": content}])
+
+    def run(self, item) -> str:
+        return self.batch_run([item])[0]
+
+    def batch_run(self, dataset, batch_size=None) -> List[str]:
+        keep = [len(item.retrieval_result) for item in dataset]
+        checks = [[] for _ in keep]
+        # A check is useful only if at least one more document is available.
+        for count in range(1, max(keep, default=0)):
+            pending = [i for i, limit in enumerate(keep) if count < limit]
+            if not pending:
+                break
+            step = batch_size or len(pending)
+            for start in range(0, len(pending), step):
+                batch = pending[start : start + step]
+                prompts = [self._check_prompt(dataset[i], count) for i in batch]
+                replies = self.generator.generate(prompts, max_tokens=8)
+                if len(replies) != len(batch):
+                    raise ValueError("Self-prompting expects one reply per question.")
+                for i, reply in zip(batch, replies):
+                    checks[i].append(reply)
+                    if isinstance(reply, str) and reply.strip() == "[[YES]]":
+                        keep[i] = count
+
+        references = []
+        for item, count, replies in zip(dataset, keep, checks):
+            item.update_output("self_prompting_checks", replies)
+            references.append(self.prompt_template.format_reference(item.retrieval_result[:count]))
+        return references
 
 
 class LLMLinguaRefiner(BaseRefiner):

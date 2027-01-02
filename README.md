@@ -426,7 +426,7 @@ In FlashRAG, we have built a series of common RAG components, including retrieve
       <td>Calculate matching score using cross-encoder</td>
     </tr>
     <tr>
-      <td rowspan="5">Refiner</td>
+      <td rowspan="6">Refiner</td>
       <td>Extractive Refiner</td>
       <td>Refine input by extracting important context</td>
     </tr>
@@ -441,6 +441,10 @@ In FlashRAG, we have built a series of common RAG components, including retrieve
     <tr>
       <td>SelectiveContext Refiner</td>
       <td><a href="https://arxiv.org/abs/2310.06201">Selective-Context</a> prompt compressor</td>
+    </tr>
+    <tr>
+      <td><a href="./docs/original_docs/basic_usage.md#self-prompting-refiner">Self-Prompting Refiner</a></td>
+      <td>Ask the generator whether the documents seen so far are sufficient to answer the question</td>
     </tr>
     <tr>
       <td> KG Refiner </td>
