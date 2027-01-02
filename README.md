@@ -645,6 +645,8 @@ When `golden_doc_ids` is available, FlashRAG can evaluate retrieved source docum
 
 For contextual faithfulness under knowledge conflict, FlashRAG also supports loading [CoFaithfulQA](https://huggingface.co/datasets/chengpingan/CoFaithfulQA) via `flashrag.dataset.load_cofaithfulqa` and evaluating predictions with deterministic `conr`, `memr`, and `mr` metrics.
 
+Use [OverSearchQA](docs/original_docs/configuration.md#oversearchqa) to compare pipelines with and without retrieval. The `oversearchqa` metric reports answer accuracy and abstention accuracy separately using judge labels.
+
 Below is the list of datasets along with the corresponding sample sizes:
 
 | Task                      | Dataset Name    | Knowledge Source | # Train   | # Dev   | # Test |
