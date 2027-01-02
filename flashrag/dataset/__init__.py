@@ -10,3 +10,7 @@ from flashrag.dataset.cofaithfulqa import (
     load_cofaithfulqa_subset,
     resolve_cofaithfulqa_subset,
 )
+from flashrag.dataset.oversearchqa import (
+    OVERSEARCHQA_REVISION as OVERSEARCHQA_REVISION,
+    load_oversearchqa as load_oversearchqa,
+)

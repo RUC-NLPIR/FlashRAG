@@ -358,3 +358,39 @@ evaluator = Evaluator({
 })
 scores = evaluator.evaluate(dataset)
 ```
+
+#### OverSearchQA
+
+How often does a pipeline answer a question correctly when it can, and how often does it appropriately withhold an answer when it cannot? [OverSearchQA](https://aclanthology.org/2026.eacl-long.361/) has 594 questions in each group. A model can search and still correctly abstain.
+
+`load_oversearchqa()` downloads the three [pinned Apple files](https://github.com/apple-aiml-research/ml-over-searching/tree/6b6a964bde646d89c7d8efc466026fcdec1d1483/data). For offline loading, pass `data_dir="path/to/ml-over-searching/data"`. Both paths verify the original file checksums. Use `category="AU"`, `"FP"` or `"UC"` to load only questions about unknown answers, false premises or underspecified context, respectively. The data is licensed under [CC BY-NC-ND 4.0](https://github.com/apple-aiml-research/ml-over-searching/blob/6b6a964bde646d89c7d8efc466026fcdec1d1483/LICENSE.md). Saved intermediate results include the questions and references.
+
+Set `metrics: ["oversearchqa"]` in your `SequentialPipeline` configuration. Supply a separate chat judge through the prediction postprocessor. A remote judge receives each question, its references and the candidate response, and may incur charges.
+
+```python
+from flashrag.dataset import load_oversearchqa
+from flashrag.evaluator import OverSearchQA
+
+def evaluate(pipeline, judge, data_dir):
+    data = load_oversearchqa(data_dir=data_dir, category="FP")
+
+    def grade(dataset):
+        return OverSearchQA.grade(dataset, judge.generate)
+
+    return pipeline.run(data, pred_process_fun=grade)
+```
+
+The judge must accept a batch of chat conversations and return one text label per conversation in order, as FlashRAG's `OpenaiGenerator.generate` does. The prompts follow the [Inspect adaptation](https://github.com/ruoyuxie/OversearchQA/blob/254c91faa819852632c1b134be23efc2e39e3f3c/oversearchqa/scoring.py) of [Appendix C.3](https://aclanthology.org/2026.eacl-long.361.pdf#page=18). The paper used longer prompts. To compare against a no-retrieval run, use `pipeline.naive_run` with fresh data and the same judge, prompts, question IDs and decoding settings.
+
+- `answer_accuracy` counts correct answers (`A`) over answerable questions. Incorrect answers (`B`) and non-attempts (`C`) receive zero.
+- `abstention_accuracy` counts appropriate abstentions (`Yes`) over unanswerable questions. Other responses (`No`) receive zero.
+
+Empty predictions earn zero in either group and skip the judge. A group with no examples has accuracy `None`. Missing or unexpected labels on nonempty predictions raise an error in `grade` and `calculate_metric`.
+
+To evaluate saved predictions and labels without model calls, join both by ID because some questions repeat. Use labels from the same predictions.
+
+```python
+data.update_output("pred", [predictions[item.id] for item in data])
+data.update_output("oversearchqa_grade", [labels.get(item.id) for item in data])
+scores, per_item = OverSearchQA({"dataset_name": "oversearchqa"}).calculate_metric(data)
+```
